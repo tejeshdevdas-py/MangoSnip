@@ -694,6 +694,7 @@ dependencies = [
  "directories",
  "editor",
  "eframe",
+ "find-msvc-tools",
  "global-hotkey",
  "image",
  "platform",

@@ -24,8 +24,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-const WIDTH: f32 = 424.;
-const HEIGHT: f32 = 378.;
+const WIDTH: f32 = 456.;
+const HEIGHT: f32 = 480.;
 
 fn main() {
     if let Err(e) = run() {

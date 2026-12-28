@@ -18,7 +18,7 @@ tokio.workspace = true
 arboard.workspace = true
 editor.workspace = true
 platform.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["ico"] }
 eframe = { version = "0.38.1", default-features = false, features = ["glow","default_fonts","x11","wayland"] }
 global-hotkey = "0.7"
 directories = "6"
@@ -31,3 +31,6 @@ tray-icon = {version = "0.21", default-features = false}
 
 [target.'cfg(windows)'.dev-dependencies]
 winit = "0.30"
+
+[target.'cfg(windows)'.build-dependencies]
+find-msvc-tools = "0.1.18"

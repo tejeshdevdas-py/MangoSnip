@@ -7,10 +7,21 @@ const linkId = location.pathname.match(/^\/s\/([a-f0-9]{32})$/)?.[1];
 let account, policy, hideToast;
 
 const paths = {
+  plus:'M12 5v14M5 12h14',
+  left:'M15 5l-7 7 7 7',
+  right:'M9 5l7 7-7 7',
+  down:'M6 9l6 6 6-6',
+  sort:'M8 20V4m-4 4 4-4 4 4m4-4v16m-4-4 4 4 4-4',
+  signout:'M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6m-2-8h12m-5-5 5 5-5 5',
+  check:'M5 12l5 5L20 6',
+  lock:'M7 10V7a5 5 0 0 1 10 0v3M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z',
+  external:'M14 4h6v6m0-6L10 14m9-1v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5',
+  show:'M2 12S6 5 12 5s10 7 10 7-4 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  hide:'M3 3l18 18M6 6C3 8 2 12 2 12s4 7 10 7q3 0 5-1m4-3 1-3s-4-7-10-7l-2 .2M9 9a4 4 0 0 0 6 6',
   upload:'M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4M7 9l5-5 5 5M12 4v11',
-  link:'M10 14l4-4M8 11l-2 2a4 4 0 1 0 5 5l2-2M16 13l2-2a4 4 0 1 0-5-5l-2 2',
-  more:'M5 11a1 1 0 1 0 .01 0M12 11a1 1 0 1 0 .01 0M19 11a1 1 0 1 0 .01 0',
-  grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  link:'M9.5 14.5l5-5M8 9l-3.5 3.5a5 5 0 0 0 7 7L15 16M9 8l3.5-3.5a5 5 0 0 1 7 7L16 15',
+  more:'M4.6 12a.75.75 0 1 0 1.5 0 .75.75 0 1 0-1.5 0M11.25 12a.75.75 0 1 0 1.5 0 .75.75 0 1 0-1.5 0M17.9 12a.75.75 0 1 0 1.5 0 .75.75 0 1 0-1.5 0',
+  grid:'M5 3h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm11 0h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2Zm11 0h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2Z',
   list:'M4 5h1M9 5h11M4 12h1M9 12h11M4 19h1M9 19h11',
   search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
   remove:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
@@ -79,12 +90,14 @@ function showError(error) {
   if (!message.parentNode) dest.append(message);
 }
 function dialog(title, ...children) {
-  if (modal.open) modal.close();
+  modal.className = '';
+  modal.onkeydown = null;
   const heading = el('h2','', title);
   heading.id = 'modal-heading';
   modal.replaceChildren(el('div', 'modal-head', heading,
     button('Close', () => modal.close(), 'icon-button', 'close')), ...children);
-  modal.showModal();
+  if (!modal.open) modal.showModal();
+  else modal.querySelector('button').focus();
 }
 function form(submit, action, fields = [], style = 'primary', cancel = true) {
   const send = el('button', style, submit);
@@ -158,32 +171,52 @@ function updateHeader() {
   const header = $('account');
   header.replaceChildren();
   if (account) {
-    header.append(el('span', 'avatar', account.username[0].toUpperCase()),
-      el('span', 'username', account.username),
-      button('Sign out', async () => {
-        await api('logout','POST');
-        if (authorization) location.reload();
-        else location.replace('/login');
-      }));
+    const accountButton = button('Account', () => {
+      dialog('Account',el('div','identity',
+        el('span','avatar',account.username[0].toUpperCase()),
+        el('div','info',el('strong','',account.username),note(location.host))),
+        el('div','controls',anchor('My gallery','/gallery','button','photo'),
+          button('Sign out', async () => {
+            await api('logout','POST');
+            if (authorization) location.reload();
+            else location.replace('/login');
+          },'danger','signout')));
+    },'icon-button account-button');
+    accountButton.append(el('span','avatar',account.username[0].toUpperCase()));
+    accountButton.title = 'Signed in as ' + account.username;
+    header.append(accountButton);
   } else if (linkId) header.append(anchor('Sign in', '/login'));
 }
 
 function login() {
   document.title = 'Sign in · LumenShot';
+  document.body.className = 'welcome';
   main.classList.add('center');
   const username = field({required:true, name:'username', autocomplete:'username', maxLength:64});
   const password = field({required:true, type:'password', name:'password', autocomplete:'current-password'});
+  const reveal = button('Show password',() => {
+    const visible = password.type === 'password';
+    password.type = visible ? 'text' : 'password';
+    reveal.replaceChildren(icon(visible ? 'hide' : 'show'));
+    reveal.title = visible ? 'Hide password' : 'Show password';
+    reveal.setAttribute('aria-label', reveal.title);
+    password.focus();
+  }, 'icon-button','show');
+  password.id='password';
+  const passwordLabel = el('label','','Password');
+  passwordLabel.htmlFor=password.id;
+  const passwordField=el('div','password',passwordLabel,password,reveal);
   const signIn = form('Sign in', async () => {
     account = await api('login','POST',{username:username.value.trim(),password:password.value});
     password.value = '';
     updateHeader();
     if (authorization) return consent();
     location.replace('/gallery');
-  }, [label('Username',username), label('Password',password)], 'primary', false);
-  const panel = el('section','panel',el('div','kicker','LUMENSHOT  /  '+ (authorization?'DESKTOP':'GALLERY')),
-    el('h1','',authorization?'Sign in to connect':'Your screenshots'),
+  }, [label('Username',username), passwordField], 'primary', false);
+  const panel = el('section','panel',el('span','logo'),
+    el('h1','',authorization?'Connect your desktop':'Sign in to LumenShot'),
     el('p','',authorization?'Use your gallery account to connect the desktop app.':
-      'Sign in to view your gallery, edit captions and manage shared links.'),signIn);
+      'View your screenshots and manage shared links.'),signIn);
   if (!authorization && policy.allow_guests) {
     panel.append(el('hr',''),button('Share without an account', chooseFile, 'plain','upload'));
   }
@@ -191,6 +224,7 @@ function login() {
 }
 function consent() {
   document.title = 'Connect desktop · LumenShot';
+  document.body.className = 'welcome consent';
   main.classList.add('center');
   const request = Object.fromEntries(new URLSearchParams(location.search));
   const allow = form('Connect desktop', async () => {
@@ -206,8 +240,8 @@ function consent() {
   }, [], 'primary', false);
   main.replaceChildren(el('section','panel',
     el('span','emblem',icon('monitor')),el('h1','','Connect LumenShot desktop?'),
-    el('p','details','The app on this computer will be able to share screenshots, view your gallery, edit captions and delete links as ' + account.username + '.'),
-    el('p','alert','Continue only if you just started sign-in from the LumenShot desktop app on this computer.'),
+    el('p','details','The desktop app can share screenshots, view your gallery, edit captions and delete links as ' + account.username + '.'),
+    el('p','alert','Continue only if you started sign-in on this computer.'),
     allow, anchor('Cancel','/gallery')));
 }
 
@@ -223,7 +257,7 @@ function meta(shot) {
   const date = new Date(shot.created_at * 1000);
   const text = date.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});
   const node = el('div','meta',el('span','',text),el('span','sep','·'),
-    el('span','',shot.width+' × '+shot.height));
+    el('span','',shot.width+' × '+shot.height+' px'));
   node.title = date.toLocaleString();
   return node;
 }
@@ -316,9 +350,9 @@ async function preview(file) {
   }
   const notice = policy.retention_secs ? ' Links expire after ' +
     (policy.retention_secs / 3600).toLocaleString(undefined,{maximumSignificantDigits:3}) + ' hours.' : '';
-  const review = [img, note(file.name + ' · ' + img.width + ' × ' + img.height),
-    el('p','alert','This preview will be sent to ' + location.host +
-      '. Anyone with the link can see and download it.' + notice)];
+  const review = [img, el('p','file-name',file.name + ' · ' + img.width + ' × ' + img.height+' px'),
+    el('p','alert',icon('link'),el('span','','Anyone with the link can view and download this image.' + notice,
+      el('span','destination','Server · ' + location.host)))];
   if (location.protocol === 'http:') review.push(note('Local server. The link works only on this computer.'));
   if (guest) review.push(note('Guest uploads stay out of galleries. You can delete this screenshot only from this tab until it closes.'));
   dialog('Share screenshot',form('Create link', async () => {
@@ -343,41 +377,93 @@ async function preview(file) {
       parts.push(note('To revoke the link, open it in this tab and choose Delete before closing the tab.'),
         button('Delete',() => remove(shot,guest),'danger','remove'));
     }
-    dialog('Link ready',...parts);
+    dialog('Link ready',el('div','success',icon('check')),...parts);
     if (account) {
       search.value = '';
+      sort.value = 'newest';
       offset = 0;
       loadPage().catch(showError);
     }
   },review));
 }
 
-function actions(shot) {
-  dialog('Screenshot actions',el('div','controls',
-    anchor('View screenshot',view(shot),'button','photo'),
+function actions(shots, index) {
+  const shot = shots[index];
+  const image = Object.assign(el('img','miniature'),{src:'/t/'+shot.id+'.png',alt:''});
+  dialog('Screenshot actions',
+    el('div','identity',image,el('div','info',el('strong','',title(shot)),meta(shot))),
+    el('div','controls',
+    button('Quick Look', () => quickLook(shots,index),'','show'),
+    anchor('View screenshot',view(shot),'button','external'),
     button('Copy link', () => copy(shot),'','link'),
     button('Edit caption', () => edit(shot),'','edit'),
     download(shot),el('hr',''),
     button('Delete', () => remove(shot),'danger','remove')));
 }
-function card(shot) {
+// Keep the full image out of the grid. Fetch it only when the owner opens a preview.
+function quickLook(shots, index, direction = 0) {
+  const shot = shots[index];
+  const image = Object.assign(el('img',''),{src:raw(shot),alt:title(shot)});
+  const stage = el('figure','look-stage',image);
+  image.onerror = () => stage.replaceChildren(note('This screenshot is unavailable.'));
+  const step = delta => {
+    if (shots[index+delta]) quickLook(shots,index+delta,delta);
+  };
+  const previous = button('Previous screenshot',()=>step(-1),'icon-button','left');
+  const next = button('Next screenshot',()=>step(1),'icon-button','right');
+  previous.disabled = index === 0;
+  next.disabled = index === shots.length-1;
+  const nav = el('div','look-nav',previous,el('span','',String(index+1)+' / '+shots.length),next);
+  const controls = row(download(shot),button('Copy link',()=>copy(shot),'primary','link'),
+    button('More actions',()=>actions(shots,index),'icon-button','more'));
+  dialog(title(shot),stage,el('div','toolbar look-controls',nav,controls));
+  modal.className = 'look';
+  if (direction) {
+    const target = direction > 0 ? next : previous;
+    (target.disabled ? nav.querySelector('button:enabled') : target).focus();
+  }
+  modal.onkeydown = event => {
+    if (event.key === 'ArrowLeft') step(-1);
+    if (event.key === 'ArrowRight') step(1);
+  };
+}
+
+// Keep navigation tied to this page even if a pending search refreshes the grid.
+function card(shot, index, shots) {
   const thumb = el('img','');
   thumb.alt = title(shot);
   thumb.loading = 'lazy';
   thumb.src = '/t/' + shot.id + '.png';
   const name = anchor(title(shot),view(shot),'card-title');
   name.title = title(shot);
-  return el('article','card',anchor(thumb,view(shot),'thumb'),
+  const preview = anchor(thumb,view(shot),'thumb');
+  preview.setAttribute('aria-label','Preview '+title(shot));
+  preview.title = 'Quick Look';
+  preview.onclick = event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    quickLook(shots,index);
+  };
+  preview.onkeydown = event => {
+    if (event.key === ' ') { event.preventDefault(); quickLook(shots,index); }
+  };
+  return el('article','card',preview,
     el('div','card-footer',el('div','info',name,meta(shot)),
       el('div','actions',
         button('Copy link', () => copy(shot),'icon-button','link'),
-        button('More actions', () => actions(shot),'icon-button','more'))));
+        button('More actions', () => actions(shots,index),'icon-button','more'))));
 }
 
 const search = field({type:'search',placeholder:'Search captions',maxLength:500});
 search.setAttribute('aria-label','Search captions');
 const contents = el('section','grid');
 const count = el('span','count');
+count.setAttribute('aria-live','polite');
+const sort = el('select','');
+sort.setAttribute('aria-label','Sort screenshots');
+for (const [value,name] of [['newest','Newest first'],['oldest','Oldest first'],['caption','Caption'],['largest','Largest first']]) {
+  sort.append(new Option(name,value));
+}
 const paging = el('nav','page-nav');
 const pageSize = 24;
 let offset = 0, sequence = 0;
@@ -385,7 +471,7 @@ let offset = 0, sequence = 0;
 async function loadPage() {
   const request = ++sequence;
   const query = search.value.trim();
-  const params = new URLSearchParams({limit:pageSize,offset,q:query});
+  const params = new URLSearchParams({limit:pageSize,offset,q:query,order:sort.value});
   const result = await api('me/shares?'+params);
   if (request !== sequence) return;
   if (offset > 0 && result.total <= offset) {
@@ -393,6 +479,7 @@ async function loadPage() {
     return loadPage();
   }
   count.textContent = result.total.toLocaleString();
+  main.querySelector(':scope > .error')?.remove();
   paging.replaceChildren();
   contents.replaceChildren(...result.items.map(card));
   if (!result.items.length) {
@@ -401,6 +488,7 @@ async function loadPage() {
       el('p','',query?'Try a different caption or clear your search.':
         'Share a PNG here or sign in from the desktop app to add your first screenshot.'));
     if (query) empty.append(button('Clear search', () => { search.value = ''; return loadPage(); }));
+    else empty.append(button('Share PNG',chooseFile,'primary','plus'));
     contents.append(empty);
   }
   if (result.total > pageSize) {
@@ -419,6 +507,7 @@ async function loadPage() {
 
 async function gallery() {
   document.title = 'Screenshots · LumenShot';
+  document.body.className = 'library';
   const display = el('div','segments');
   function layout(name) {
     contents.className = name;
@@ -432,21 +521,33 @@ async function gallery() {
     display.append(option);
   }
   layout('grid');
+  sort.onchange = () => { offset=0; loadPage().catch(showError); };
   let delay;
   search.oninput = () => {
     clearTimeout(delay);
     delay = setTimeout(() => { offset = 0; loadPage().catch(showError); }, 180);
   };
-  const top = el('div','toolbar',el('div','',
-    el('div','title-row',el('h1','','Screenshots'),count),
-    el('p','sub','Only you can browse your gallery. Anyone with a link can view that screenshot.')),
-    button('Share PNG',chooseFile,'primary','upload'));
-  const filters = el('div','toolbar filters', el('label','search',icon('search'),search),display);
-  main.replaceChildren(top,filters,contents,paging);
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
+  const find = el('label','search',icon('search'),search,el('kbd','',shortcut));
+  window.addEventListener('keydown',event => {
+    if (!modal.open && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      search.focus();
+      search.select();
+    }
+  });
+  const share = button('Share PNG',chooseFile,'primary share','plus');
+  $('header-tools').replaceChildren(find,share);
+  const order = el('label','order',icon('sort'),sort,icon('down'));
+  const filters = el('div','filters',order,display);
+  const heading = el('div','title-row',el('h1','','Screenshots'),count);
+  const top = el('div','toolbar gallery-title',heading,filters);
+  main.replaceChildren(top,contents,paging);
   await loadPage();
 }
 
 async function publicView() {
+  document.body.className = 'public';
   const shot = await api('shares/'+linkId);
   document.title = title(shot)+' · LumenShot';
   const img = el('img','');
@@ -462,12 +563,12 @@ async function publicView() {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); img.click(); }
   };
   const tools = row(download(shot),button('Copy link',() => copy(shot),'primary','link'));
-  const footer = el('div','toolbar',note('Anyone with this link can view the screenshot.'),
+  const footer = el('div','toolbar public-foot',el('p','note',icon('link'),'Anyone with this link can view the screenshot.'),
     button('Report',() => report(shot),'plain','flag'));
   let guest;
   try { guest = sessionStorage.getItem('remove-'+shot.id); } catch { /* Read-only browsing. */ }
   if (guest) tools.append(button('Delete',() => remove(shot,guest),'danger','remove'));
-  main.replaceChildren(el('div','toolbar',el('div','detail-title',
+  main.replaceChildren(el('div','toolbar public-title',el('div','detail-title',
     el('h1','',title(shot)),meta(shot)),tools),viewer,footer);
 }
 

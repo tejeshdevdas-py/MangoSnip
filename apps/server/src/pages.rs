@@ -16,7 +16,15 @@ pub fn routes() -> Router<AppState> {
         .route("/s/{id}", get(view))
         .route("/assets/gallery.css", get(styles))
         .route("/assets/gallery.js", get(script))
+        .route("/assets/lumenshot.svg", get(app_icon))
         .route("/v1/info", get(info))
+}
+
+async fn app_icon() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "image/svg+xml")],
+        include_str!("../web/lumenshot.svg"),
+    )
 }
 
 async fn styles() -> impl IntoResponse {

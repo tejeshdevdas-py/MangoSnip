@@ -182,11 +182,13 @@ fn tray(wake: Wake) -> Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
     let menu = Menu::new();
     menu.append_items(&[&capture, &show, &PredefinedMenuItem::separator(), &quit])?;
     let (a, b, c) = (capture.id().clone(), show.id().clone(), quit.id().clone());
-    let icon = icon();
+    let icon = icon_image()
+        .resize_exact(32, 32, image::imageops::FilterType::Lanczos3)
+        .into_rgba8();
     let tray = TrayIconBuilder::new()
         .with_tooltip("LumenShot")
         .with_menu(Box::new(menu))
-        .with_icon(Icon::from_rgba(icon.rgba, 32, 32)?)
+        .with_icon(Icon::from_rgba(icon.into_raw(), 32, 32)?)
         .build()?;
     MenuEvent::set_event_handler(Some(move |item: MenuEvent| {
         if item.id == a {
@@ -199,31 +201,29 @@ fn tray(wake: Wake) -> Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
     }));
     Ok(tray)
 }
+fn icon_image() -> image::DynamicImage {
+    image::load_from_memory(include_bytes!("../assets/lumenshot.ico"))
+        .expect("bundled LumenShot app icon")
+}
+
 pub fn icon() -> egui::IconData {
-    let mut rgba = Vec::with_capacity(4096);
-    for y in 0i32..32 {
-        for x in 0i32..32 {
-            let (u, v) = (x.min(31 - x), y.min(31 - y));
-            let p = if (u - 6).min(0).pow(2) + (v - 6).min(0).pow(2) > 36 {
-                [0, 0, 0, 0]
-            } else if (5..=12).contains(&u) && (5..=12).contains(&v) && (u < 8 || v < 8) {
-                [244, 251, 253, 255]
-            } else if (x - 16).pow(2) + (y - 16).pow(2) <= 19 {
-                [92, 233, 193, 255]
-            } else {
-                [23, 44, 55, 255]
-            };
-            rgba.extend(p);
-        }
-    }
+    let image = icon_image().into_rgba8();
     egui::IconData {
-        rgba,
-        width: 32,
-        height: 32,
+        width: image.width(),
+        height: image.height(),
+        rgba: image.into_raw(),
     }
 }
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn window_icon_uses_the_largest_image() {
+        let image = super::icon();
+        assert_eq!((image.width, image.height), (256, 256));
+        assert_eq!(image.rgba.len(), 256 * 256 * 4);
+    }
+
     #[test]
     fn second_instance_signals_owner() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,4 +1,7 @@
-use crate::tools::{Command, DARK, MINT, Tool, Toolbars, Tools, WHITE};
+use crate::{
+    tools::{Command, Tool, Toolbars, Tools, glass},
+    ui::{BLUE, INK},
+};
 use editor::{
     Action, Document, FrameSet, Input, Rect as Area, RenderedCrop, Selection, flatten, plan_crop,
 };
@@ -74,14 +77,19 @@ fn texture(ctx: &egui::Context, p: &image::RgbaImage) -> TextureHandle {
         egui::TextureOptions::NEAREST,
     )
 }
-fn label(p: &egui::Painter, anchor: Pos2, text: impl Into<String>, color: C) {
-    let galley = p.layout_no_wrap(text.into(), egui::FontId::proportional(13.), color);
-    let sz = galley.size() + vec2(20., 12.);
-    let at = anchor
+fn label(p: &egui::Painter, anchor: impl FnOnce(Vec2) -> Pos2, text: impl Into<String>, color: C) {
+    let galley = p.layout(
+        text.into(),
+        egui::FontId::proportional(13.),
+        color,
+        (p.clip_rect().width() - 34.).max(40.),
+    );
+    let sz = galley.size() + vec2(24., 11.);
+    let at = anchor(sz)
         .max(p.clip_rect().min + Vec2::splat(5.))
         .min(p.clip_rect().max - sz - Vec2::splat(5.));
-    p.rect_filled(Rect::from_min_size(at, sz), 6, DARK);
-    p.galley(at + vec2(10., 6.), galley, color);
+    glass(p, Rect::from_min_size(at, sz), 14.);
+    p.galley(at + vec2(12., 5.5), galley, color);
 }
 pub struct Overlay {
     frames: FrameSet,
@@ -173,13 +181,13 @@ impl Overlay {
         for (frame, tex) in self.frames.frames().iter().zip(&self.textures) {
             p.image(tex.id(), v.rect(frame.bounds()), uv, C::WHITE);
         }
-        let dim = C::from_black_alpha(112);
+        let dim = C::from_rgba_unmultiplied(13, 20, 35, 101);
         let Some(area) = self.selection.area() else {
             p.rect_filled(screen, 0, dim);
             let pos = hover
                 .map(|pt| pt + vec2(20., 20.))
                 .unwrap_or(screen.center());
-            label(p, pos, "Drag to select   ·   Esc to cancel", WHITE);
+            label(p, |_| pos, "Drag to select   ·   Esc to cancel", INK);
             return None;
         };
         let r = v.rect(area);
@@ -257,23 +265,19 @@ impl Overlay {
             }
         }
         p.rect_stroke(
-            r.expand(1.),
+            r.expand(1.5),
             0,
-            Stroke::new(1.3_f32, MINT),
-            StrokeKind::Middle,
+            Stroke::new(0.7, C::from_white_alpha(210)),
+            StrokeKind::Outside,
         );
+        p.rect_stroke(r, 0, Stroke::new(1.5, BLUE), StrokeKind::Outside);
         if !self.selection.dragging() {
             for x in [r.left(), r.center().x, r.right()] {
                 for y in [r.top(), r.center().y, r.bottom()] {
                     if x != r.center().x || y != r.center().y {
-                        let handle = Rect::from_center_size(pos2(x, y), Vec2::splat(7.5));
-                        p.rect(
-                            handle,
-                            2,
-                            WHITE,
-                            Stroke::new(1.0_f32, DARK),
-                            StrokeKind::Middle,
-                        );
+                        let at = pos2(x, y);
+                        p.circle_filled(at + vec2(0., 0.7), 5.4, C::from_black_alpha(48));
+                        p.circle(at, 4.2, BLUE, Stroke::new(1.5, C::WHITE));
                     }
                 }
             }
@@ -281,11 +285,13 @@ impl Overlay {
         let dims = plan_crop(&self.frames, area)
             .map(|p| format!("{} × {} px", p.size()[0], p.size()[1]))
             .unwrap_or_else(|e| e.to_string());
-        label(p, r.min - vec2(0., 35.), dims, WHITE);
+        let bars = Toolbars::layout(screen, r);
+        label(p, |size| bars.label_origin(screen, r, size), dims, INK);
         if self.dragging() {
             None
         } else {
-            Some(self.tools.bars(p, screen, r, hover))
+            self.tools.draw_bars(p, screen, &bars, hover, &self.doc);
+            Some(bars)
         }
     }
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Request> {
@@ -306,9 +312,9 @@ impl Overlay {
         if let Some(err) = &self.error {
             label(
                 &p,
-                pos2(20., screen.bottom() - 46.),
+                |_| pos2(20., screen.bottom() - 46.),
                 err,
-                C::from_rgb(255, 172, 140),
+                C::from_rgb(180, 34, 28),
             );
         }
         if self.tools.text.is_some() {

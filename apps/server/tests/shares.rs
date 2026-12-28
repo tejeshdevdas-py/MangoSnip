@@ -518,13 +518,14 @@ async fn cli_cleanup_waits_for_an_active_publication() {
     assert_eq!(fs::read_dir(dir.path().join("revoked")).unwrap().count(), 1);
 }
 
-#[tokio::test]
-async fn caption_search_is_literal_and_paginates_matches() {
-    let dir = tempdir().unwrap();
+async fn gallery_with_images(
+    dir: &tempfile::TempDir,
+    images: &[(&str, u32, u32)],
+) -> (Router, String) {
     let state = open(Config::local(dir.path().into())).await.unwrap();
     let password = "only for this local synthetic account";
     auth::create_user(&state, "owner", password).await.unwrap();
-    let service = app(state);
+    let service = app(state.clone());
     let login = Request::post("/v1/login")
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(
@@ -541,21 +542,27 @@ async fn caption_search_is_literal_and_paginates_matches() {
         .to_owned();
     let profile: Value = serde_json::from_slice(&bytes(reply).await).unwrap();
     let csrf = profile["csrf_token"].as_str().unwrap();
-    for caption in [
-        "North Øre 3%_a",
-        "ordinary",
-        "South øre 3%_a",
-        "South øre 39za",
-    ] {
+    let start = server::now() - images.len() as i64;
+    for (index, &(caption, width, height)) in images.iter().enumerate() {
         let post = Request::post("/v1/shares")
             .header(header::CONTENT_TYPE, "image/png")
             .header(header::COOKIE, &cookie)
             .header("X-CSRF-Token", csrf)
             .header("Idempotency-Key", Uuid::new_v4().to_string())
-            .body(png().into())
+            .body(striped_image(width, height, 0).into())
             .unwrap();
         let share = created(request(&service, post).await).await;
-        let patch = Request::patch(format!("/v1/shares/{}", share["id"].as_str().unwrap()))
+        let id = share["id"].as_str().unwrap();
+        state
+            .db
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE shares SET created_at=?1 WHERE id=?2",
+                (start + index as i64, id),
+            )
+            .unwrap();
+        let patch = Request::patch(format!("/v1/shares/{id}"))
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::COOKIE, &cookie)
             .header("X-CSRF-Token", csrf)
@@ -563,23 +570,83 @@ async fn caption_search_is_literal_and_paginates_matches() {
             .unwrap();
         assert_eq!(request(&service, patch).await.status(), StatusCode::OK);
     }
-    let list = |query: &str| {
-        Request::get(format!("/v1/me/shares?{query}"))
-            .header(header::COOKIE, &cookie)
-            .body(Body::empty())
-            .unwrap()
-    };
+    (service, cookie)
+}
+
+fn gallery_request(cookie: &str, query: &str) -> Request<Body> {
+    Request::get(format!("/v1/me/shares?{query}"))
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn gallery_orders_before_pagination_and_rejects_unknown_orders() {
+    let dir = tempdir().unwrap();
+    let (service, cookie) = gallery_with_images(
+        &dir,
+        &[("Bee", 7, 1), ("alpha", 2, 4), ("", 5, 2), ("Cat", 3, 2)],
+    )
+    .await;
+    for (query, expected) in [
+        ("", ["Cat", "", "alpha", "Bee"]),
+        ("&order=newest", ["Cat", "", "alpha", "Bee"]),
+        ("&order=oldest", ["Bee", "alpha", "", "Cat"]),
+        ("&order=caption", ["alpha", "Bee", "Cat", ""]),
+        ("&order=largest", ["", "alpha", "Bee", "Cat"]),
+    ] {
+        for offset in [0, 2] {
+            let page = format!("limit=2&offset={offset}{query}");
+            let reply = request(&service, gallery_request(&cookie, &page)).await;
+            assert_eq!(reply.status(), StatusCode::OK);
+            let gallery: protocol::Gallery = serde_json::from_slice(&bytes(reply).await).unwrap();
+            assert_eq!(gallery.total, 4);
+            let captions: Vec<_> = gallery
+                .items
+                .iter()
+                .map(|item| item.caption.as_str())
+                .collect();
+            assert_eq!(captions, expected[offset..offset + 2], "{page}");
+        }
+    }
+    let invalid = gallery_request(&cookie, "order=random");
+    assert_eq!(
+        request(&service, invalid).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn caption_search_is_literal_and_paginates_matches() {
+    let dir = tempdir().unwrap();
+    let (service, cookie) = gallery_with_images(
+        &dir,
+        &[
+            ("North Øre 3%_a", 2, 1),
+            ("ordinary", 2, 1),
+            ("South øre 3%_a", 2, 1),
+            ("South øre 39za", 2, 1),
+        ],
+    )
+    .await;
+    let list = |query: &str| gallery_request(&cookie, query);
     let mut ids = Vec::new();
     for offset in 0..2 {
         let reply = request(
             &service,
-            list(&format!("q=%C3%B8RE%203%25_a&limit=1&offset={offset}")),
+            list(&format!(
+                "q=%C3%B8RE%203%25_a&order=caption&limit=1&offset={offset}"
+            )),
         )
         .await;
         assert_eq!(reply.status(), StatusCode::OK);
         let gallery: Value = serde_json::from_slice(&bytes(reply).await).unwrap();
         assert_eq!(gallery["total"], 2);
         assert_eq!(gallery["items"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            gallery["items"][0]["caption"],
+            ["North Øre 3%_a", "South øre 3%_a"][offset]
+        );
         ids.push(gallery["items"][0]["id"].clone());
     }
     assert_ne!(ids[0], ids[1]);

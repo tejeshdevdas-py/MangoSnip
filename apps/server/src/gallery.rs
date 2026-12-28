@@ -11,12 +11,35 @@ use protocol::{Gallery, Share};
 use rusqlite::{TransactionBehavior, params};
 use serde::Deserialize;
 
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Order {
+    #[default]
+    Newest,
+    Oldest,
+    Caption,
+    Largest,
+}
+
+impl Order {
+    fn sql(self) -> &'static str {
+        match self {
+            Self::Newest => "created_at DESC, id DESC",
+            Self::Oldest => "created_at ASC, id ASC",
+            Self::Caption => "caption = '', caption COLLATE NOCASE, created_at DESC, id DESC",
+            Self::Largest => "width * height DESC, created_at DESC, id DESC",
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Page {
     limit: Option<u32>,
     offset: Option<u32>,
     q: Option<String>,
+    #[serde(default)]
+    order: Order,
 }
 
 pub(crate) async fn list(
@@ -27,7 +50,7 @@ pub(crate) async fn list(
     let owner = auth::identity(&state, &headers, false)
         .await?
         .ok_or_else(ApiError::unauthorized)?;
-    let Query(page) = query.map_err(|_| ApiError::bad("Invalid gallery pagination"))?;
+    let Query(page) = query.map_err(|_| ApiError::bad("Invalid gallery options"))?;
     let (limit, offset) = (page.limit.unwrap_or(48), page.offset.unwrap_or_default());
     if !(1..=100).contains(&limit) {
         return Err(ApiError::bad("Request between 1 and 100 images"));
@@ -55,10 +78,11 @@ pub(crate) async fn list(
             } else {
                 (-1, 0)
             };
-            let mut stmt = tx.prepare(
+            let mut stmt = tx.prepare(&format!(
                 "SELECT * FROM shares WHERE owner_id=?1 AND created_at>?2
-             ORDER BY created_at DESC,id DESC LIMIT ?3 OFFSET ?4",
-            )?;
+                 ORDER BY {} LIMIT ?3 OFFSET ?4",
+                page.order.sql(),
+            ))?;
             let mut rows = stmt.query(params![owner, cutoff, sql_limit, sql_offset])?;
             let mut items = Vec::new();
             while let Some(row) = rows.next()? {

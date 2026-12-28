@@ -1,9 +1,10 @@
 use crate::{
     overlay::Overlay,
-    tools::{DARK, MINT},
+    tools::{primary, share_icon, sheet},
+    ui::{BLUE, INK, LINE, PANEL, SECONDARY},
 };
 use client::Client;
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, Color32 as C, RichText, vec2};
 use protocol::ShareReceipt;
 use std::{
     future::Future,
@@ -148,6 +149,94 @@ impl Panel {
         }
     }
 
+    fn heading(&self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.;
+            let (r, _) = ui.allocate_exact_size(vec2(44., 44.), egui::Sense::hover());
+            ui.painter()
+                .circle_filled(r.center(), 22., C::from_rgb(227, 240, 255));
+            share_icon(ui.painter(), r.center(), 1.28, BLUE);
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.;
+                ui.label(
+                    RichText::new("Share selection")
+                        .strong()
+                        .size(20.)
+                        .color(INK),
+                );
+                let [w, h] = self.dimensions;
+                ui.label(
+                    RichText::new(format!("{w} × {h} px  ·  PNG"))
+                        .color(SECONDARY)
+                        .size(13.),
+                );
+            });
+        });
+    }
+
+    fn destination(&self, ui: &mut egui::Ui) {
+        egui::Frame::new()
+            .fill(PANEL)
+            .corner_radius(12)
+            .inner_margin(12)
+            .stroke(egui::Stroke::new(0.7, LINE))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 3.;
+                let target = if self.client.is_loopback() {
+                    "Local server"
+                } else {
+                    "Upload to"
+                };
+                ui.label(RichText::new(target).size(12.).color(SECONDARY));
+                let origin = RichText::new(self.client.origin())
+                    .size(15.)
+                    .color(INK)
+                    .strong();
+                ui.add(egui::Label::new(origin).wrap());
+                if self.client.is_loopback() {
+                    let notice = "This link works only on this computer.";
+                    ui.label(RichText::new(notice).size(13.).color(SECONDARY));
+                }
+            });
+        let audience = "Anyone with the link can view and download this image.";
+        ui.label(RichText::new(audience).color(INK));
+        let note = if let Some(user) = self.client.username() {
+            format!("This screenshot will appear in the gallery for {user}.")
+        } else {
+            "Guest upload. To revoke the link, open Sharing before you quit or switch servers."
+                .to_owned()
+        };
+        ui.label(RichText::new(note).size(13.).color(SECONDARY));
+        if let Stage::Failed(error) = &self.stage {
+            ui.label(
+                RichText::new(error)
+                    .size(13.)
+                    .color(C::from_rgb(183, 33, 28)),
+            );
+        }
+    }
+
+    fn upload_progress(&self, ui: &mut egui::Ui) -> bool {
+        let percent = self.progress.load(Ordering::Relaxed);
+        let label = match percent {
+            0 => "Preparing PNG…".into(),
+            100 => "Waiting for link…".into(),
+            n => format!("Uploading  {n}%"),
+        };
+        ui.add(
+            egui::ProgressBar::new(percent as f32 / 100.)
+                .fill(BLUE)
+                .desired_height(6.)
+                .corner_radius(3),
+        );
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(label).color(SECONDARY).size(13.));
+            ui.button("Cancel upload").clicked()
+        })
+        .inner
+    }
+
     pub fn show(&mut self, ctx: &egui::Context, overlay: &mut Overlay) -> Option<Outcome> {
         overlay.backdrop(ctx);
         if let Stage::Uploading(job) = &self.stage
@@ -166,47 +255,37 @@ impl Panel {
         }
         let mut upload = false;
         let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        egui::Modal::new(egui::Id::unique("share-selection"))
-            .frame(egui::Frame::window(&ctx.global_style()).inner_margin(22).corner_radius(12))
-            .show(ctx, |ui| {
-                ui.set_width((ctx.viewport_rect().width() - 66.).clamp(190., 375.));
-                ui.heading("Share selection");
-                let [width, height] = self.dimensions;
-                ui.label(format!("{width} × {height} px  ·  Flattened PNG"));
-                ui.label(RichText::new(self.client.origin()).color(MINT).strong());
-                ui.separator();
-                ui.label("Anyone with the link can view and download this image.");
-                if self.client.is_loopback() {
-                    ui.label("Local server. The link works only on this computer.");
-                }
-                if let Some(user) = self.client.username() {
-                    ui.label(format!("This upload will appear in {user}’s gallery."));
+        sheet("share-selection").show(ctx, |ui| {
+            let width = (ctx.viewport_rect().width() - 60.).clamp(170., 378.);
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing.y = 12.;
+            self.heading(ui);
+            // Keep the action row visible even for long addresses or retry messages.
+            let fixed_height = if width < 310. { 216. } else { 181. };
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, true])
+                .max_height((ctx.viewport_rect().height() - fixed_height).max(68.))
+                .show(ui, |ui| self.destination(ui));
+            if matches!(self.stage, Stage::Uploading(_)) {
+                cancel |= self.upload_progress(ui);
+            } else {
+                let button = if matches!(self.stage, Stage::Failed(_)) {
+                    "Retry upload"
                 } else {
-                    ui.label("Guest upload. Revoke the link from Sharing before you quit LumenShot or change servers.");
-                }
-                ui.add_space(4.);
-                if matches!(self.stage, Stage::Uploading(_)) {
-                    let percent = self.progress.load(Ordering::Relaxed);
-                    let label = match percent {
-                        0 => "Preparing PNG…".into(),
-                        100 => "Waiting for link…".into(),
-                        n => format!("Uploading  {n}%"),
-                    };
-                    ui.add(egui::ProgressBar::new(percent as f32 / 100.).text(label));
-                    cancel |= ui.button("Cancel upload").clicked();
+                    "Upload and get link"
+                };
+                let layout = if width >= 310. {
+                    egui::Layout::right_to_left(egui::Align::Center)
                 } else {
-                    let button = if let Stage::Failed(error) = &self.stage {
-                        ui.colored_label(egui::Color32::LIGHT_RED, error);
-                        "Retry upload"
-                    } else {
-                        "Upload and get link"
-                    };
-                    ui.horizontal_wrapped(|ui| {
-                        upload = ui.add(egui::Button::new(RichText::new(button).color(DARK).strong()).fill(MINT)).clicked();
-                        cancel |= ui.button("Back to editing").clicked();
-                    });
-                }
-            });
+                    egui::Layout::top_down_justified(egui::Align::Center)
+                };
+                ui.with_layout(layout, |ui| {
+                    upload = primary(ui, button);
+                    let back = egui::Button::new("Back to editing").min_size(vec2(100., 34.));
+                    cancel |= ui.add(back).clicked();
+                });
+            }
+        });
         if cancel {
             return self.cancel();
         }

@@ -6,6 +6,8 @@ LumenShot is a Rust screenshot editor for Windows, macOS and Linux. You can capt
 
 On Windows x64, open `LumenShot.exe`. This unsigned build needs no installer or administrator rights. The launcher shows your shortcut and save folder.
 
+<img src="docs/launcher.png" alt="LumenShot launcher with Capture area, Open image and capture settings." width="380">
+
 1. Choose **Capture area** and drag across the frozen desktop. For quick copy, hold Ctrl before dragging, or Command on macOS. LumenShot copies the selection when you release the mouse.
 2. Drag inside the selection to move it. Drag a handle to resize it.
 3. Draw with the vertical toolbar. For text, choose **Text**, click inside the selection, type and press Enter. Choose **Move / resize** to adjust the selection again.
@@ -37,13 +39,17 @@ Press Ctrl+C to stop the server. To restart it in a new PowerShell window, repea
 
 ### Manage your gallery
 
-Sign in to [the local gallery](http://127.0.0.1:8787/gallery) to search captions or upload a file with **Share PNG**. Only you can browse your gallery. Use each screenshot's menu to edit its caption, copy its link or delete it. Deletion disables the link. Recipients can keep downloaded copies.
+Sign in to [the local gallery](http://127.0.0.1:8787/gallery) to browse your screenshots or upload a file with **Share PNG**. Only you can browse your gallery. Switch between grid and list views, sort by date, caption or pixel count, or press Ctrl+K (Command+K on macOS) to search captions.
+
+Select a thumbnail for **Quick Look**. The left and right arrow keys move through the current page. Press Escape to return to the gallery. Select a caption to open the shared page. Use the screenshot's menu to edit its caption, copy its link or delete it. Deletion disables the link. Recipients can keep downloaded copies.
+
+In the desktop app, open **Sharing** and choose **My links** to manage your recent uploads.
 
 Guest uploads stay out of the gallery. To delete one yourself, choose **Revoke** before quitting the app or switching servers. In a browser, choose **Delete** before closing the original tab.
 
 The desktop app stores credentials in memory. Its session ends when you quit, switch servers, sign out or reach the session time limit.
 
-<img src="docs/gallery.png" alt="The gallery shows three sample screenshots, caption search and controls for grid and list views." width="900">
+<img src="docs/gallery.png" alt="Six example screenshots in grid view, with search, sorting and a list view option." width="900">
 
 ## Keyboard shortcuts
 

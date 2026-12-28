@@ -1,6 +1,6 @@
 # LumenShot 0.2 test results
 
-**83 tests passed on Windows x64.** Two live capture tests ran separately and passed during desktop development.
+**89 tests passed on Windows x64.** The redesign check skipped the two live capture tests. They passed separately during earlier desktop development.
 
 Both Windows executables are unsigned. The macOS arm64 and Linux x64 builds passed Clippy checks on Windows. The Linux server also compiled and linked there. Neither app ran on macOS or Linux.
 
@@ -8,12 +8,12 @@ Both Windows executables are unsigned. The macOS arm64 and Linux x64 builds pass
 
 Scenario codes match the [release checklist](superpowers/specs/2026-12-28-lightshot-parity.md) and [plan](superpowers/plans/2026-12-28-lightshot-rust.md).
 
-The browser test used two Chrome profiles, generated images and a test clipboard. The packaged server ran locally with temporary accounts.
+The browser test used two Chrome profiles, generated images and a test clipboard. The packaged server ran locally with temporary accounts. The checks covered keyboard navigation in Quick Look, caption sorting, search and switching to list view. The visual review included the gallery at desktop and phone widths, the browser's dark appearance and the Windows editor at 150% scaling.
 
 | Scenario | Result | Next check |
 | --- | --- | --- |
 | S1. Share a link | Retrying after a lost reply returned the same link. Tests also covered approval, progress, cancellation, guest deletion, reports and takedowns. | Test X and Facebook sharing over HTTPS. LumenShot hides these options for local links. |
-| S2. Manage a gallery | Owners could search captions and view thumbnails. Another account could neither list nor edit their images. Deletion blocked the page, image, thumbnail and metadata. | Sign in on a public host and paste a link into another app. |
+| S2. Manage a gallery | Owners could search and sort screenshots, preview them and edit captions. Another account could neither list nor edit their images. Deletion blocked the page, image, thumbnail and metadata. | Sign in on a public host and paste a link into another app. |
 | R1. Distribute the apps | The build produced portable Windows executables and a Linux server archive. | Run the [hosted builds](../.github/workflows/desktop.yml). Sign the packages and test installation, upgrades and removal. |
 | R2. Restore the service | Restoring an older database with newer revocation records kept deleted links unavailable. | The test machine lacked Docker and Caddy. Test [HTTPS and recovery](operations.md) on a second host. |
 

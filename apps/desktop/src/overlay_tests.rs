@@ -412,6 +412,27 @@ fn starting_text_input_takes_priority_over_copy_in_the_same_frame() {
     assert!(overlay.tools.text.is_some());
 }
 #[test]
+fn text_sheet_keeps_keyboard_actions_local() {
+    let (ctx, mut overlay) = selected();
+    crate::ui::configure(&ctx);
+    overlay.tools.tool = Tool::Text;
+    let at = pos2(150., 95.);
+    for (key, expected) in [(Key::Escape, 0), (Key::Enter, 1)] {
+        frame(
+            &ctx,
+            &mut overlay,
+            vec![pointer(at, true, false), pointer(at, false, false)],
+        );
+        frame(&ctx, &mut overlay, vec![]);
+        frame(&ctx, &mut overlay, vec![Event::Text("Example".into())]);
+        let output = frame(&ctx, &mut overlay, vec![shortcut(key, false)]);
+        assert!(output.is_none());
+        assert!(overlay.tools.text.is_none());
+        assert_eq!(overlay.doc.edits().len(), expected);
+    }
+}
+
+#[test]
 fn quick_copy_uses_the_frozen_crop_without_controls() {
     let (ctx, mut overlay) = fixture();
     let a = pos2(430., 280.);
