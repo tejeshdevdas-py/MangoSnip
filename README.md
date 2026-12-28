@@ -2,11 +2,17 @@
 
 MangoSnip is a Rust screenshot editor for Windows, macOS and Linux. You can capture, annotate, copy, save and print offline. Sharing links and browsing your gallery require a MangoSnip server.
 
+[Download the latest release](https://github.com/tejeshdevdas-py/MangoSnip/releases/latest) · [Set up a sharing server](docs/operations.md) · [Build from source](#build-from-source)
+
+For the desktop app, choose the download that starts with `MangoSnip-` and matches your system. Windows x64 users can run the portable `.exe` directly. On Apple silicon Macs and Linux x64, extract the `.tar.gz` and run `./mangosnip`. The binaries are unsigned. The macOS download is a command-line executable that opens the graphical editor and requires macOS 14 or later.
+
+The separate `MangoSnip-Server-` downloads are for hosting your own sharing service.
+
 Upgrading an existing installation? The desktop app imports your settings on first launch. Follow the [server upgrade steps](docs/operations.md#upgrade-an-existing-installation) to keep your gallery and links.
 
 ## Take a screenshot
 
-On Windows x64, open `MangoSnip.exe`. This unsigned build needs no installer or administrator rights. The launcher shows your shortcut and save folder.
+Open MangoSnip. The launcher shows your shortcut and save folder.
 
 <img src="docs/launcher.png" alt="MangoSnip launcher with Capture area, Open image and capture settings." width="380">
 
@@ -33,7 +39,7 @@ On Linux, keep MangoSnip running until you paste. On Windows and macOS, reopen t
 
 ### Try sharing on Windows
 
-Open PowerShell in the folder with both executables. Replace `alice` with your username. Run `create-user` once and enter a password of at least 15 characters.
+Open PowerShell in the folder with both executables. If you downloaded the server from GitHub, rename it to `MangoSnip-Server.exe` for these commands. Replace `alice` with your username. Run `create-user` once and enter a password of at least 15 characters.
 
 ```powershell
 $env:MANGOSNIP_DATA_DIR = Join-Path $env:LOCALAPPDATA 'MangoSnip\Server'
