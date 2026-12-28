@@ -10,6 +10,8 @@ pub fn enter_portal_runtime() -> Result<tokio::runtime::EnterGuard<'static>, Cap
 #[cfg(target_os = "macos")]
 mod macos;
 pub mod print;
+#[cfg(windows)]
+pub mod print_screen;
 #[cfg(target_os = "linux")]
 pub mod shortcuts;
 #[cfg(target_os = "linux")]

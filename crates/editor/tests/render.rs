@@ -1,4 +1,4 @@
-use editor::{Document, Edit, Frame, FrameSet, Rect, flatten, plan_crop};
+use editor::{Document, Edit, Frame, FrameSet, Rect, TextFont, flatten, plan_crop};
 use image::{Rgba, RgbaImage};
 
 const PAPER: Rgba<u8> = Rgba([245, 245, 240, 255]);
@@ -206,6 +206,7 @@ fn text_renders_multiple_lines_and_clips_at_the_crop() {
     let edit = Edit::Text {
         at: [6, 5],
         text: "Café\nλЖ 😀".into(),
+        font: TextFont::default(),
         size: 18.0,
         color: INK,
     };
@@ -230,4 +231,84 @@ fn text_renders_multiple_lines_and_clips_at_the_crop() {
         render(Rect::new(12, 13, 30, 32)),
         image::imageops::crop_imm(&full, 8, 9, 18, 19).to_image()
     );
+}
+
+fn label(font: TextFont, size: f32) -> Edit {
+    Edit::Text {
+        at: [4, 4],
+        text: "AVii".into(),
+        color: INK,
+        size,
+        font,
+    }
+}
+
+#[test]
+fn selected_face_and_size_match_the_preview_and_export() {
+    let (frames, area) = fixture();
+    let plan = plan_crop(&frames, area).unwrap();
+    let render = |font: TextFont, size| {
+        let preview = font.preview("AVii", size, INK, [245, 245, 240], plan.size());
+        let crop = flatten(&frames, &plan, &[label(font, size)]);
+        assert_eq!(preview, crop.pixels);
+        preview
+    };
+    let sans = TextFont::default();
+    let mono = TextFont::monospace();
+    let small = render(sans.clone(), 16.0);
+    assert_ne!(small, render(sans.clone(), 32.0));
+    assert_ne!(small, render(mono.clone(), 16.0));
+    let [width, height] = sans.measure("AVii", 16.0);
+    assert!(width > 0.0 && height == 16.0);
+    assert_eq!(sans.measure("AVii", 32.0), [2.0 * width, 2.0 * height]);
+    assert_ne!(sans.measure("ii", 16.0), sans.measure("WW", 16.0));
+    assert_eq!(mono.measure("ii", 16.0), mono.measure("WW", 16.0));
+    assert!(sans.measure("AV\nii", 16.0)[1] > height);
+}
+
+#[test]
+fn loaded_faces_keep_their_glyphs_and_use_bundled_fallbacks() {
+    use epaint_default_fonts::{HACK_REGULAR, NOTO_EMOJI_REGULAR};
+    let face = TextFont::from_bytes("Local".into(), HACK_REGULAR.to_vec(), 0).unwrap();
+    assert_eq!(face.name(), "Local");
+    let preview = |font: TextFont| font.preview("AVii", 21.0, INK, [255; 3], [60, 30]);
+    assert_eq!(preview(face), preview(TextFont::monospace()));
+    assert!(TextFont::from_bytes("Invalid".into(), vec![1, 2, 3], 0).is_none());
+    assert!(TextFont::from_bytes("Invalid".into(), HACK_REGULAR.to_vec(), 1).is_none());
+
+    // The emoji face has no Latin text. Letters must keep their proportional
+    // advances and kerning from the first bundled fallback.
+    let emoji = TextFont::from_bytes("Emoji".into(), NOTO_EMOJI_REGULAR.to_vec(), 0).unwrap();
+    assert_eq!(
+        emoji.measure("AVii", 21.0),
+        TextFont::default().measure("AVii", 21.0)
+    );
+}
+
+#[test]
+fn editing_text_preserves_layer_order_and_undo_branching() {
+    let original = label(TextFont::default(), 16.0);
+    let updated = label(TextFont::monospace(), 25.0);
+    let blur = Edit::Blur {
+        area: Rect::new(4, 4, 56, 38),
+        radius: 5.0,
+    };
+    let mut doc = Document::default();
+    doc.apply(original.clone());
+    doc.apply(blur.clone());
+    assert!(doc.replace(0, updated.clone()));
+    assert_eq!(doc.edits(), &[updated.clone(), blur.clone()]);
+    assert!(doc.undo());
+    assert_eq!(doc.edits(), &[original.clone(), blur.clone()]);
+    assert!(!doc.replace(0, original.clone()));
+    assert!(!doc.replace(2, updated.clone()));
+    assert!(doc.redo());
+    assert_eq!(doc.edits(), &[updated.clone(), blur]);
+    assert!(doc.undo() && doc.undo() && doc.undo());
+    assert!(doc.edits().is_empty());
+    assert!(doc.redo());
+    assert_eq!(doc.edits(), &[original]);
+    assert!(doc.replace(0, updated.clone()));
+    assert!(!doc.redo());
+    assert_eq!(doc.edits(), &[updated]);
 }

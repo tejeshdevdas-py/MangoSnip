@@ -36,6 +36,7 @@ async fn only_the_marked_crop_arrives_and_retries_reuse_guest_credentials() {
     doc.apply(Edit::Text {
         at: [8, 7],
         text: "hidden undo history".into(),
+        font: editor::TextFont::default(),
         color: [0; 3],
         size: 12.,
     });

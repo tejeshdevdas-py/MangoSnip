@@ -10,6 +10,7 @@ mod recovery;
 mod settings;
 mod share;
 mod shell;
+mod text;
 mod tools;
 mod ui;
 use editor::{FrameSet, RenderedCrop};
@@ -204,7 +205,9 @@ impl Desktop {
             }
             Ok(frames) => {
                 let b = frames.bounds();
-                self.overlay = Some(Overlay::new(ctx, frames));
+                let mut overlay = Overlay::new(ctx, frames);
+                overlay.text_style = self.settings.text.clone();
+                self.overlay = Some(overlay);
                 ctx.send_viewport_cmd(V::Minimized(false));
                 ctx.send_viewport_cmd(V::Decorations(false));
                 ctx.send_viewport_cmd(V::WindowLevel(WindowLevel::AlwaysOnTop));
@@ -426,7 +429,12 @@ impl eframe::App for Desktop {
                 }
                 return;
             }
-            if let Some(request) = overlay.show(ctx) {
+            let request = overlay.show(ctx);
+            if self.settings.text != overlay.text_style {
+                self.settings.text = overlay.text_style.clone();
+                self.store();
+            }
+            if let Some(request) = request {
                 let request = if request == Request::QuickSave && self.settings.folder().is_none() {
                     Request::SaveAs
                 } else {

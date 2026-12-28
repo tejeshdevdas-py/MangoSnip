@@ -62,6 +62,115 @@ fn selected() -> (egui::Context, Overlay) {
     );
     (ctx, overlay)
 }
+fn shift_release(pos: Pos2) -> Event {
+    Event::PointerButton {
+        pos,
+        pressed: false,
+        button: PointerButton::Primary,
+        modifiers: Modifiers::SHIFT,
+    }
+}
+
+#[test]
+fn shift_snaps_each_stroke_to_the_nearest_axis_in_the_export() {
+    for tool in [
+        Tool::Line,
+        Tool::Arrow,
+        Tool::Pen,
+        Tool::Brush,
+        Tool::Marker,
+    ] {
+        for (end, midpoint) in [(pos2(140., 190.), (105, 110)), (pos2(250., 70.), (170, 65))] {
+            let (ctx, mut overlay) = selected();
+            overlay.tools.tool = tool;
+            frame(
+                &ctx,
+                &mut overlay,
+                vec![
+                    pointer(pos2(270., 160.), true, false),
+                    Event::PointerMoved(pos2(235., 80.)),
+                    Event::PointerMoved(end),
+                ],
+            );
+            let preview = overlay.tools.stroke(true).unwrap();
+            frame(&ctx, &mut overlay, vec![shift_release(end)]);
+            assert_eq!(overlay.doc.edits(), &[preview]);
+            let pixels = overlay.export().unwrap().pixels;
+            let background = [40, 81, 91, 255];
+            assert_ne!(pixels.get_pixel(midpoint.0, midpoint.1).0, background);
+            assert_eq!(pixels.get_pixel(135, 30).0, background);
+            assert_eq!(
+                pixels.get_pixel(end.x as u32 - 100, end.y as u32 - 50).0,
+                background
+            );
+        }
+    }
+}
+
+#[test]
+fn shift_alone_changes_the_live_brush_preview_and_releasing_it_restores_the_path() {
+    let (ctx, mut overlay) = selected();
+    overlay.tools.tool = Tool::Brush;
+    let start = pos2(180., 90.);
+    let bend = pos2(220., 180.);
+    let end = pos2(340., 120.);
+    frame(
+        &ctx,
+        &mut overlay,
+        vec![
+            pointer(start, true, false),
+            Event::PointerMoved(bend),
+            Event::PointerMoved(end),
+        ],
+    );
+    let mut preview = |modifiers| {
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 500.))),
+            events: vec![Event::ModifiersChanged(modifiers)],
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| {
+            overlay.show(ui.ctx());
+        })
+        .shapes
+        .into_iter()
+        .find_map(|s| match s.shape {
+            egui::Shape::Path(path) if path.points.first() == Some(&start) => Some(path.points),
+            _ => None,
+        })
+        .unwrap()
+    };
+    assert_eq!(preview(Modifiers::NONE), [start, bend, end]);
+    assert_eq!(preview(Modifiers::SHIFT), [start, pos2(end.x, start.y)]);
+    assert_eq!(preview(Modifiers::NONE), [start, bend, end]);
+    frame(&ctx, &mut overlay, vec![pointer(end, false, false)]);
+    let [editor::Edit::Brush { points, .. }] = overlay.doc.edits() else {
+        panic!("expected one brush stroke");
+    };
+    assert!(points.contains(&[220, 180]));
+}
+
+#[test]
+fn shift_keeps_rectangles_and_blur_squares_anchored_at_the_drag_start() {
+    for tool in [Tool::Box, Tool::Blur] {
+        let (ctx, mut overlay) = selected();
+        overlay.tools.tool = tool;
+        frame(
+            &ctx,
+            &mut overlay,
+            vec![
+                pointer(pos2(300., 180.), true, false),
+                shift_release(pos2(130., 80.)),
+            ],
+        );
+        let area = match overlay.doc.edits() {
+            [editor::Edit::Rectangle { area, .. } | editor::Edit::Blur { area, .. }] => *area,
+            _ => panic!("expected one square"),
+        };
+        assert_eq!(area, Area::new(200, 80, 300, 180));
+    }
+}
+
 #[test]
 fn outputs_wait_for_the_blur_to_be_committed() {
     let (ctx, mut overlay) = selected();
@@ -130,7 +239,7 @@ fn share_frame(
     events: Vec<Event>,
 ) -> (Option<Outcome>, std::collections::HashMap<String, Pos2>) {
     let mut outcome = None;
-    let mut out = ctx.run_ui(
+    let out = ctx.run_ui(
         RawInput {
             events,
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 500.))),
@@ -142,9 +251,12 @@ fn share_frame(
             }
         },
     );
+    (outcome, labels(out))
+}
+
+fn labels(mut out: egui::FullOutput) -> std::collections::HashMap<String, Pos2> {
     out.textures_delta.clear();
-    let labels = out
-        .shapes
+    out.shapes
         .into_iter()
         .filter_map(|s| match s.shape {
             egui::Shape::Text(t) => {
@@ -152,8 +264,7 @@ fn share_frame(
             }
             _ => None,
         })
-        .collect();
-    (outcome, labels)
+        .collect()
 }
 
 #[test]
@@ -411,6 +522,83 @@ fn starting_text_input_takes_priority_over_copy_in_the_same_frame() {
     );
     assert!(overlay.tools.text.is_some());
 }
+#[test]
+fn text_can_be_reopened_resized_and_restyled_without_an_extra_copy() {
+    let (ctx, mut overlay) = selected();
+    crate::ui::configure(&ctx);
+    overlay.tools.tool = Tool::Text;
+    let at = pos2(150., 95.);
+    let click = |at| {
+        vec![
+            Event::PointerMoved(at),
+            pointer(at, true, false),
+            pointer(at, false, false),
+        ]
+    };
+    let show = |overlay: &mut Overlay, events: Vec<Event>| {
+        let out = ctx.run_ui(
+            RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 500.))),
+                ..Default::default()
+            },
+            |ui| {
+                assert_eq!(overlay.show(ui.ctx()), None);
+            },
+        );
+        labels(out)
+    };
+    show(&mut overlay, click(at));
+    show(&mut overlay, vec![]);
+    let controls = show(&mut overlay, vec![Event::Text("Sample".into())]);
+    show(&mut overlay, click(controls["Apply"]));
+    let original = overlay.export().unwrap().pixels;
+    let [editor::Edit::Text { size, text, .. }] = overlay.doc.edits() else {
+        panic!("text not applied")
+    };
+    assert_eq!((*size, text.as_str()), (24., "Sample"));
+    show(&mut overlay, click(at + vec2(5., 6.)));
+    show(&mut overlay, vec![]);
+    let controls = show(&mut overlay, vec![]);
+    assert!(controls.contains_key("Edit text"));
+    show(&mut overlay, click(controls["Ubuntu Light"]));
+    show(&mut overlay, vec![]);
+    let fonts = show(&mut overlay, vec![Event::Text("hac".into())]);
+    show(&mut overlay, click(fonts["Hack"]));
+    let controls = show(&mut overlay, vec![]);
+    assert!(controls.contains_key("Hack"));
+    show(&mut overlay, click(controls["+"]));
+    let controls = show(&mut overlay, vec![]);
+    let size = controls
+        .iter()
+        .find(|(s, _)| s.starts_with("25"))
+        .expect("size stepper")
+        .1;
+    show(&mut overlay, click(*size));
+    show(&mut overlay, vec![]);
+    show(&mut overlay, vec![Event::Text("42".into())]);
+    show(&mut overlay, vec![shortcut(Key::Enter, false)]);
+    let controls = show(&mut overlay, vec![]);
+    show(&mut overlay, click(controls["Apply"]));
+    let [
+        editor::Edit::Text {
+            size, font, text, ..
+        },
+    ] = overlay.doc.edits()
+    else {
+        panic!("expected exactly one text edit")
+    };
+    assert_eq!((*size, font.name(), text.as_str()), (42., "Hack", "Sample"));
+    assert_eq!(overlay.text_style.size, 42);
+    assert_eq!(overlay.text_style.font, "Hack");
+    let modified = overlay.export().unwrap().pixels;
+    assert_ne!(modified, original);
+    overlay.apply(Command::Undo);
+    assert_eq!(overlay.export().unwrap().pixels, original);
+    overlay.apply(Command::Redo);
+    assert_eq!(overlay.export().unwrap().pixels, modified);
+}
+
 #[test]
 fn text_sheet_keeps_keyboard_actions_local() {
     let (ctx, mut overlay) = selected();

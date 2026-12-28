@@ -20,6 +20,7 @@ pub fn label(b: Binding) -> &'static str {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub text: crate::text::Preferences,
     pub binding: Binding,
     pub directory: Option<PathBuf>,
     pub format: crate::output::Format,
@@ -69,6 +70,19 @@ mod tests {
     use crate::output::Format;
 
     #[test]
+    fn existing_settings_keep_their_shortcut_and_remember_new_text_preferences() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("settings.json"), br#"{"binding":"Custom"}"#).unwrap();
+        let mut settings = Settings::read(dir.path());
+        assert_eq!(settings.binding, Binding::Custom);
+        assert_eq!(settings.text, crate::text::Preferences::default());
+        settings.text.font = "Hack".into();
+        settings.text.size = 46;
+        settings.store(dir.path()).unwrap();
+        assert_eq!(Settings::read(dir.path()).text, settings.text);
+    }
+
+    #[test]
     fn upgrade_imports_preferences_once_without_touching_the_previous_profile() {
         let previous = tempfile::tempdir().unwrap();
         let current = tempfile::tempdir().unwrap();
@@ -76,6 +90,7 @@ mod tests {
         let current = current.path();
         let file = previous.join("settings.json");
         let settings = Settings {
+            text: Default::default(),
             binding: Binding::Custom,
             directory: Some(previous.join("captures")),
             format: Format::Jpeg,

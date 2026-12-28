@@ -78,6 +78,10 @@ impl Instance {
 pub struct Shell {
     keys: Option<GlobalHotKeyManager>,
     bound: Option<HotKey>,
+    #[cfg(windows)]
+    print_screen: Option<platform::print_screen::Listener>,
+    #[cfg(windows)]
+    wake: Option<Wake>,
     #[cfg(any(windows, target_os = "macos"))]
     tray: Option<tray_icon::TrayIcon>,
 }
@@ -87,6 +91,10 @@ impl Shell {
         Self {
             keys: None,
             bound: None,
+            #[cfg(windows)]
+            print_screen: None,
+            #[cfg(windows)]
+            wake: None,
             #[cfg(any(windows, target_os = "macos"))]
             tray: None,
         }
@@ -115,6 +123,10 @@ impl Shell {
         Self {
             keys,
             bound: None,
+            #[cfg(windows)]
+            print_screen: None,
+            #[cfg(windows)]
+            wake: Some(wake.clone()),
             #[cfg(any(windows, target_os = "macos"))]
             tray: tray(wake).ok(),
         }
@@ -129,10 +141,33 @@ impl Shell {
             false
         }
     }
+    fn release_shortcut(&mut self) -> Result<(), String> {
+        if let (Some(manager), Some(old)) = (&self.keys, self.bound) {
+            manager.unregister(old).map_err(|e| e.to_string())?;
+            self.bound = None;
+        }
+        #[cfg(windows)]
+        self.print_screen.take();
+        Ok(())
+    }
+
     pub fn bind(&mut self, choice: Binding) -> Result<String, String> {
-        let Some(manager) = &self.keys else {
-            return Err("Use Capture or configure a desktop shortcut for --capture.".into());
-        };
+        #[cfg(windows)]
+        if choice == Binding::Default {
+            if self.print_screen.is_some() {
+                return Ok(settings::label(choice).into());
+            }
+            // If Windows disallows interception, still try ordinary registration.
+            if let Some(wake) = self.wake.clone()
+                && let Ok(listener) = platform::print_screen::Listener::install(move || {
+                    wake.send(Event::Capture);
+                })
+            {
+                self.release_shortcut()?;
+                self.print_screen = Some(listener);
+                return Ok(settings::label(choice).into());
+            }
+        }
         let key = match choice {
             Binding::Default if cfg!(target_os = "macos") => {
                 HotKey::new(Some(Modifiers::SHIFT | Modifiers::SUPER), Code::Digit9)
@@ -145,25 +180,25 @@ impl Shell {
                 HotKey::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Digit5)
             }
             Binding::Off => {
-                if let Some(old) = self.bound {
-                    manager.unregister(old).map_err(|e| e.to_string())?;
-                    self.bound = None;
-                }
+                self.release_shortcut()?;
                 return Ok("Shortcut off".into());
             }
         };
         if self.bound != Some(key) {
+            let Some(manager) = &self.keys else {
+                return Err("Use Capture or configure a desktop shortcut for --capture.".into());
+            };
             manager.register(key).map_err(|_| {
                 format!(
                     "{} is unavailable. Choose a different shortcut.",
                     settings::label(choice)
                 )
             })?;
-            if let Some(old) = self.bound
-                && let Err(e) = manager.unregister(old)
-            {
-                let _ = manager.unregister(key);
-                return Err(e.to_string());
+            if let Err(e) = self.release_shortcut() {
+                if let Some(manager) = &self.keys {
+                    let _ = manager.unregister(key);
+                }
+                return Err(e);
             }
             self.bound = Some(key);
         }

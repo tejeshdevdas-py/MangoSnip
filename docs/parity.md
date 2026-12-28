@@ -1,6 +1,6 @@
 # MangoSnip 0.2 test results
 
-**92 tests passed on Windows x64.** This run skipped the two live capture tests. They passed separately during earlier desktop development.
+**103 tests passed on Windows x64.** This run skipped the two live capture tests. They passed separately during earlier desktop development.
 
 The Windows upgrade check used a temporary account and a sample image shared with the previous server. The packaged MangoSnip server served the same link and identical PNG bytes before and after the configuration variable names changed. The account and gallery still worked after signing in again. A desktop test verified that importing preferences leaves existing settings intact.
 
@@ -25,13 +25,15 @@ The browser accepts PNG uploads and caption edits. S3 and S4 still need private 
 
 ## Capture and editing
 
-The Windows test registered Print Screen on a 2560 × 1440 desktop at 150% scaling. It simulated a drag, checked the 320 × 180 selection and canceled the capture. Four X11 pixel conversion tests also ran on Windows.
+An earlier Windows test registered Print Screen on a 2560 × 1440 desktop at 150% scaling. It simulated a drag, checked the 320 × 180 selection and canceled the capture. Four X11 pixel conversion tests also ran on Windows.
+
+The new Windows Print Screen listener installed and released twice. A simulated press, repeat and release sent one capture request to a private test queue. Tests also checked modified shortcuts. The restarted Windows build had one active listener. This run did not trigger a live screenshot. A separate font check rendered distinct samples with Arial, Segoe UI and Times New Roman.
 
 | Scenario | Result | Next check |
 | --- | --- | --- |
 | C1 and C2. Capture | A second launch opens the running app. Each selection shows dimensions, handles and toolbars. | Check the shortcut, window focus, Windows tray and macOS menu bar. |
 | C3 and C4. Select across displays | Tests covered reverse drags, resizing, full-screen restore and permission retries. Display layouts included negative coordinates, gaps and different scales. | Disconnect a monitor while editing. Check physical displays on each platform, including X11 and Wayland. |
-| E1. Annotate | Tests checked clipping, undo, resizing, color and opacity. | Test complex scripts and text input methods. Editing existing annotations remains planned. |
+| E1. Annotate | Tests checked axis locking with Shift, square regions, clipping, color and opacity. Reopening a text label, changing the font and size, undoing and redoing preserved its position and layer order. | Test complex scripts and text input methods. Editing existing shapes remains planned. |
 | E2. Copy or save | Tests checked PNG, BMP and JPEG output, names, shortcuts and cancellation. They simulated disk and clipboard errors. | Try a full disk and a busy clipboard. On Wayland, paste after closing the editor. |
 | E3. Print | Tests checked page count, dimensions, layout, margins and colors with generated images. | Try each print dialog, cancel a job and print a physical page. |
 | E4. Save preferences | MangoSnip remembers the shortcut preset, save folder, format and server address. | Language, light mode, startup at login and restoring the last selection remain planned. |
@@ -42,7 +44,7 @@ Windows and X11 show the whole desktop in one window. macOS and Wayland show a s
 
 The Wayland picker returns one image. Retries wait for the prompt to close. The launcher may stay visible or minimized. If the desktop offers no shortcut, use the launcher or assign `mangosnip --capture` in desktop settings.
 
-The editor uses tiny-skia and bundled fonts with ab_glyph. Font fallback and text shaping are limited. Drawing tools offer seven colors and four widths. Blur can leave sensitive information visible.
+The editor uses tiny-skia and ab_glyph with installed fonts, Ubuntu Light and Hack. Font fallback and text shaping are limited. Text sizes range from 6 to 256 px. Drawing tools offer seven colors and four widths. Blur can leave sensitive information visible.
 
 Printing uses GDI on Windows, AppKit on macOS and the Print portal on Linux. Linux can fall back to GTK.
 

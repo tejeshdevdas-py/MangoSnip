@@ -1,8 +1,7 @@
 use crate::{CropPlan, Edit, FrameSet, Rect};
-use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
+use ab_glyph::PxScale;
 use image::{ImageEncoder, Rgba, RgbaImage, imageops};
 use protocol::RenderedPng;
-use std::sync::LazyLock;
 use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, PixmapMut, Stroke, Transform};
 
 pub struct RenderedCrop {
@@ -175,13 +174,14 @@ fn draw(pixels: &mut RgbaImage, crop: &CropPlan, edit: &Edit) {
             text,
             color,
             size,
+            font,
         } => {
             let [x, y] = local(*at);
             let scale = PxScale {
                 x: sx * size,
                 y: sy * size,
             };
-            return draw_text(pixels, [x * sx, y * sy], text, *color, scale);
+            return font.draw(pixels, [x * sx, y * sy], text, *color, scale);
         }
         Edit::Blur { area, radius } => {
             return blur(pixels, crop, *area, radius * sx.max(sy));
@@ -227,70 +227,4 @@ fn blur(pixels: &mut RgbaImage, crop: &CropPlan, area: Rect, radius: f32) {
     let region = imageops::crop_imm(pixels, left, top, right - left, bottom - top).to_image();
     let softened = imageops::fast_blur(&region, radius.min(256.0));
     imageops::replace(pixels, &softened, left.into(), top.into());
-}
-
-// Keep desktop and web independent of locally installed fonts.
-static FONTS: LazyLock<[FontRef<'static>; 3]> = LazyLock::new(|| {
-    use epaint_default_fonts::{HACK_REGULAR, NOTO_EMOJI_REGULAR, UBUNTU_LIGHT};
-    [UBUNTU_LIGHT, HACK_REGULAR, NOTO_EMOJI_REGULAR]
-        .map(|bytes| FontRef::try_from_slice(bytes).expect("bundled font"))
-});
-
-fn draw_text(
-    pixels: &mut RgbaImage,
-    [left, top]: [f32; 2],
-    text: &str,
-    color: [u8; 3],
-    scale: PxScale,
-) {
-    // Bound the per-glyph raster allocation independently of the visible crop.
-    if !(0.0 < scale.x && scale.x <= 2048.0 && 0.0 < scale.y && scale.y <= 2048.0) {
-        return;
-    }
-    let primary = FONTS[0].as_scaled(scale);
-    let mut y = top + primary.ascent();
-    for line in text.lines() {
-        if y - primary.ascent() >= pixels.height() as f32 {
-            break;
-        }
-        let mut x = left;
-        let mut last = None;
-        for ch in line.chars() {
-            if x > pixels.width() as f32 + scale.x {
-                break;
-            }
-            let index = FONTS
-                .iter()
-                .position(|f| f.glyph_id(ch).0 != 0)
-                .unwrap_or(0);
-            let font = FONTS[index].as_scaled(scale);
-            let id = font.glyph_id(ch);
-            if let Some((prev_font, prev)) = last
-                && index == prev_font
-            {
-                x += font.kern(prev, id);
-            }
-            let glyph = id.with_scale_and_position(scale, point(x, y));
-            last = Some((index, id));
-            x += font.h_advance(id);
-            let Some(outline) = font.outline_glyph(glyph) else {
-                continue;
-            };
-            let bounds = outline.px_bounds();
-            if bounds.max.x <= 0.0 || bounds.max.y <= 0.0 {
-                continue;
-            }
-            outline.draw(|dx, dy, coverage| {
-                let x = bounds.min.x as i32 + dx as i32;
-                let y = bounds.min.y as i32 + dy as i32;
-                if let Some(dst) = pixels.get_pixel_mut_checked(x as u32, y as u32) {
-                    for (dst, src) in dst.0.iter_mut().zip(color) {
-                        *dst = (f32::from(*dst) * (1.0 - coverage) + f32::from(src) * coverage)
-                            .round() as u8;
-                    }
-                }
-            });
-        }
-        y += primary.height() + primary.line_gap();
-    }
 }

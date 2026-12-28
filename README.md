@@ -12,10 +12,18 @@ On Windows x64, open `MangoSnip.exe`. This unsigned build needs no installer or 
 
 1. Choose **Capture area** and drag across the frozen desktop. For quick copy, hold Ctrl before dragging, or Command on macOS. MangoSnip copies the selection when you release the mouse.
 2. Drag inside the selection to move it. Drag a handle to resize it.
-3. Draw with the vertical toolbar. For text, choose **Text**, click inside the selection, type and press Enter. Choose **Move / resize** to adjust the selection again.
+3. Draw with the vertical toolbar. Hold **Shift** to draw a straight horizontal or vertical stroke. Use **Text** to add or edit a label. Choose **Move / resize** to adjust the selection again.
 4. Use the bottom toolbar to undo, redo, print, share, save, copy or cancel. Hover over a button for its name.
 
 To edit a PNG, JPEG or BMP, choose **Open image**. MangoSnip saves to a new file and leaves the original unchanged.
+
+### Edit text and draw straight lines
+
+Choose **Text** and click inside the selection. Type a label, select a color and search the **Font** menu for a family installed on your computer. Ubuntu Light and Hack are included. Click the **Size** number to type a value from 6 to 256 px, drag it or use the minus and plus buttons. The preview uses the same font renderer as the exported image.
+
+Press Enter in the text field or choose **Apply**. MangoSnip remembers the last applied font and size independently of line width. To change a label, click it again with **Text** before exporting. You can undo that change in one step. Saved and shared images contain the rendered pixels, so reopening a PNG does not restore editable labels.
+
+Hold **Shift** while dragging with the pen, brush, highlighter, line or arrow. MangoSnip uses the nearer horizontal or vertical direction from where you started. Release Shift before the mouse button to return to freehand drawing. Shift makes a rectangle or blur region square.
 
 On Linux, keep MangoSnip running until you paste. On Windows and macOS, reopen the launcher from the system tray or menu bar. Choose **Quit** to release the shortcut.
 
@@ -55,7 +63,9 @@ The desktop app stores credentials in memory. Its session ends when you quit, sw
 
 ## Keyboard shortcuts
 
-Press Print Screen on Windows or X11, or Shift+Command+9 on macOS. If the shortcut is taken, MangoSnip tries Ctrl+Shift+F9. On Wayland, approve the shortcut in the system prompt.
+On Windows, choose **Print Screen** under **Capture settings → Global shortcut**. While MangoSnip is running, including in the tray, it takes over plain Print Screen from Windows. Alt+Print Screen, Windows+Print Screen and other modified combinations still go to Windows. Choose another shortcut, switch it off or quit to release the key. MangoSnip leaves Windows settings unchanged.
+
+The default on X11 is Print Screen. On macOS it's Shift+Command+9. If the default is unavailable, MangoSnip tries Ctrl+Shift+F9. On Wayland, approve the shortcut in the system prompt.
 
 Launching MangoSnip again opens the running app. Use `mangosnip --capture` to start a new capture.
 

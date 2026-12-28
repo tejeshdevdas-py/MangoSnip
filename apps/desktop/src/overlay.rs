@@ -1,4 +1,5 @@
 use crate::{
+    text,
     tools::{Command, Tool, Toolbars, Tools, glass},
     ui::{BLUE, INK},
 };
@@ -97,6 +98,7 @@ pub struct Overlay {
     selection: Selection,
     doc: Document,
     tools: Tools,
+    pub text_style: text::Preferences,
     preview: Option<(Area, TextureHandle)>,
     pub error: Option<String>,
 }
@@ -113,6 +115,7 @@ impl Overlay {
             textures,
             doc: Document::default(),
             tools: Tools::default(),
+            text_style: text::Preferences::default(),
             preview: None,
             error: None,
         }
@@ -210,7 +213,7 @@ impl Overlay {
                 p.image(t.id(), r, uv, C::WHITE);
             }
         }
-        if let Some(edit) = self.tools.stroke() {
+        if let Some(edit) = self.tools.stroke(ctx.input(|i| i.modifiers.shift)) {
             use editor::Edit::*;
             let local = p.with_clip_rect(r);
             let line = |[r, g, b]: [u8; 3], w: f32| Stroke::new(w * v.scale, C::from_rgb(r, g, b));
@@ -317,17 +320,26 @@ impl Overlay {
                 C::from_rgb(180, 34, 28),
             );
         }
-        if self.tools.text.is_some() {
-            if let Some(edit) = self.tools.text_edit(ctx) {
-                self.doc.apply(edit);
-                self.preview = None;
-                ctx.request_repaint();
+        if self.tools.tool == Tool::Text {
+            text::discover(ctx);
+        }
+        if let Some(draft) = &mut self.tools.text {
+            match draft.show(ctx, &self.doc) {
+                text::Action::Continue => return None,
+                text::Action::Cancel => self.tools.text = None,
+                text::Action::Apply => {
+                    self.text_style = self.tools.text.take().unwrap().commit(&mut self.doc);
+                    self.preview = None;
+                }
             }
+            ctx.request_repaint();
             return None;
         }
         let pt = v.coords(pointer);
         let cursor = if hover.and_then(toolbar_at).is_some() {
             CursorIcon::PointingHand
+        } else if self.tools.tool == Tool::Text && text::hit(&self.doc, pt).is_some() {
+            CursorIcon::Text
         } else if self.tools.tool != Tool::Select {
             CursorIcon::Crosshair
         } else {
@@ -433,7 +445,12 @@ impl Overlay {
                         && self.tools.tool != Tool::Select
                     {
                         if self.tools.tool == Tool::Text {
-                            self.tools.text = Some((point, String::new()));
+                            self.tools.text = Some(text::Draft::open(
+                                &self.doc,
+                                point,
+                                self.tools.color(),
+                                &self.text_style,
+                            ));
                             ctx.request_repaint();
                             return None;
                         }
@@ -447,11 +464,11 @@ impl Overlay {
                     pos,
                     button: PointerButton::Primary,
                     pressed: false,
-                    ..
+                    modifiers,
                 } => {
                     if !self.tools.points.is_empty() {
                         self.tools.points.push(v.coords(pos));
-                        if let Some(edit) = self.tools.stroke() {
+                        if let Some(edit) = self.tools.stroke(modifiers.shift) {
                             self.doc.apply(edit);
                             self.preview = None;
                         }

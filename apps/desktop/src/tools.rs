@@ -1,4 +1,4 @@
-use crate::ui::{BLUE, INK, SECONDARY};
+use crate::ui::{BLUE, INK};
 use editor::Edit;
 use eframe::egui::{self, Color32 as C, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 
@@ -16,6 +16,22 @@ pub enum Tool {
     Blur,
 }
 use Tool::*;
+
+impl Tool {
+    fn constrained_end(self, [x, y]: [i32; 2], [u, v]: [i32; 2]) -> [i32; 2] {
+        let (dx, dy) = (u - x, v - y);
+        if matches!(self, Box | Blur) {
+            // Inscribe a square in the drag, keeping its starting corner fixed.
+            let side = dx.abs().min(dy.abs());
+            [x + dx.signum() * side, y + dy.signum() * side]
+        } else if dx.abs() >= dy.abs() {
+            [u, y]
+        } else {
+            [x, v]
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     Pick(Tool),
@@ -254,7 +270,7 @@ pub fn primary(ui: &mut egui::Ui, title: &str) -> bool {
     .inner
 }
 
-const PALETTE: [[u8; 3]; 7] = [
+pub(crate) const PALETTE: [[u8; 3]; 7] = [
     [250, 75, 77],
     [255, 213, 50],
     [55, 223, 137],
@@ -270,7 +286,7 @@ pub struct Tools {
     color: usize,
     width: usize,
     pub points: Vec<[i32; 2]>,
-    pub text: Option<([i32; 2], String)>,
+    pub text: Option<crate::text::Draft>,
 }
 impl Tools {
     pub fn option(&mut self, c: Command) {
@@ -281,25 +297,36 @@ impl Tools {
             _ => {}
         }
     }
-    pub fn stroke(&self) -> Option<Edit> {
+    pub fn stroke(&self, shift: bool) -> Option<Edit> {
         let from = *self.points.first()?;
-        let to = *self.points.last()?;
+        let mut to = *self.points.last()?;
+        if shift {
+            to = self.tool.constrained_end(from, to);
+        }
+        // Keep the original samples so releasing Shift restores the freehand preview.
+        let points = || {
+            if shift {
+                vec![from, to]
+            } else {
+                self.points.clone()
+            }
+        };
         let color = PALETTE[self.color];
         let width = WIDTHS[self.width];
         let area = editor::Rect::from_points(from, to);
         Some(match self.tool {
             Pen => Edit::Pen {
-                points: self.points.clone(),
+                points: points(),
                 color,
                 width,
             },
             Brush => Edit::Brush {
-                points: self.points.clone(),
+                points: points(),
                 color,
                 width: width * 2.5,
             },
             Marker => Edit::Marker {
-                points: self.points.clone(),
+                points: points(),
                 color,
                 width: width * 5.,
             },
@@ -323,55 +350,8 @@ impl Tools {
             _ => return None,
         })
     }
-    pub fn text_edit(&mut self, ctx: &egui::Context) -> Option<Edit> {
-        let (at, s) = self.text.as_mut()?;
-        let mut accept = ctx.input(|i| i.key_pressed(egui::Key::Enter));
-        let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        sheet("add-text").show(ctx, |ui| {
-            ui.set_width((ctx.viewport_rect().width() - 60.).clamp(146., 336.));
-            ui.spacing_mut().item_spacing.y = 13.;
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new("Add text")
-                        .strong()
-                        .size(20.)
-                        .color(INK),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(22., 22.), egui::Sense::hover());
-                    swatch(ui.painter(), r.center(), PALETTE[self.color], 1.);
-                    ui.label(
-                        egui::RichText::new(format!("{:.0} pt", 14. + WIDTHS[self.width] * 3.))
-                            .size(13.)
-                            .color(SECONDARY),
-                    );
-                });
-            });
-            let field = ui.add(
-                egui::TextEdit::singleline(s)
-                    .desired_width(f32::INFINITY)
-                    .margin(10)
-                    .text_color(INK)
-                    .hint_text("Type a note"),
-            );
-            field.request_focus();
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                accept |= primary(ui, "Apply");
-                cancel |= ui
-                    .add(egui::Button::new("Cancel").min_size(vec2(70., 34.)))
-                    .clicked();
-            });
-        });
-        let result = (!cancel && accept && !s.trim().is_empty()).then(|| Edit::Text {
-            at: *at,
-            text: s.clone(),
-            size: 14. + WIDTHS[self.width] * 3.,
-            color: PALETTE[self.color],
-        });
-        if cancel || accept {
-            self.text = None;
-        }
-        result
+    pub fn color(&self) -> [u8; 3] {
+        PALETTE[self.color]
     }
 
     pub fn draw_bars(
@@ -424,14 +404,14 @@ impl Tools {
         if let Some(cmd) = active {
             let text = match cmd {
                 Pick(Select) => "Move / resize",
-                Pick(Pen) => "Pen",
-                Pick(Brush) => "Brush",
-                Pick(Marker) => "Highlighter",
-                Pick(Line) => "Line",
-                Pick(Arrow) => "Arrow",
-                Pick(Box) => "Rectangle",
-                Pick(Text) => "Text",
-                Pick(Blur) => "Blur",
+                Pick(Pen) => "Pen · Hold Shift for a straight line",
+                Pick(Brush) => "Brush · Hold Shift for a straight line",
+                Pick(Marker) => "Highlighter · Hold Shift for a straight line",
+                Pick(Line) => "Line · Hold Shift to snap to an axis",
+                Pick(Arrow) => "Arrow · Hold Shift to snap to an axis",
+                Pick(Box) => "Rectangle · Hold Shift for a square",
+                Pick(Text) => "Text · Click to add or edit",
+                Pick(Blur) => "Blur · Hold Shift for a square",
                 Color => "Cycle color",
                 Width => "Line width",
                 Undo => "Undo",
