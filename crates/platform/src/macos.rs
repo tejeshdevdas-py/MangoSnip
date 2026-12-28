@@ -1,5 +1,5 @@
 //! One ScreenCaptureKit still per desktop display, requested together on macOS 14+.
-use crate::CaptureError;
+use crate::{Cancellation, CaptureError};
 use block2::RcBlock;
 use editor::{Frame, FrameSet, Rect};
 use image::RgbaImage;
@@ -27,16 +27,14 @@ struct Pending {
     image: mpsc::Receiver<Result<CFRetained<CGImage>, CaptureError>>,
 }
 
-pub(crate) fn capture() -> Result<FrameSet, CaptureError> {
+pub(crate) fn capture(token: &Cancellation) -> Result<FrameSet, CaptureError> {
     if !available!(macos = 14.0) {
         return Err(CaptureError::Unavailable(
             "Screen capture requires macOS 14 or later".into(),
         ));
     }
     autoreleasepool(|_| {
-        if !CGPreflightScreenCaptureAccess() && !CGRequestScreenCaptureAccess() {
-            return Err(CaptureError::Denied);
-        }
+        token.authorize(|| CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess())?;
 
         // Prompt time doesn't count against the framework's deadline. A late enumeration
         // must never start taking screenshots after this worker has returned.
@@ -44,16 +42,21 @@ pub(crate) fn capture() -> Result<FrameSet, CaptureError> {
         let (tx, rx) = mpsc::channel();
         let owner = Arc::new(tx);
         let sender = Arc::downgrade(&owner);
+        let callback_token = token.clone();
         let handler = RcBlock::new(
             move |content: *mut SCShareableContent, error: *mut NSError| {
                 let Some(tx) = sender.upgrade() else { return };
                 // SAFETY: ScreenCaptureKit lends both nullable objects during this callback.
                 let result = unsafe { reply(content.as_ref(), error.as_ref()) };
-                let _ = tx.send(result.and_then(request_displays));
+                let _ = tx.send(result.and_then(|content| {
+                    callback_token.check()?;
+                    request_displays(content, &callback_token, deadline)
+                }));
             },
         );
         // SAFETY: The escaping block owns its thread-safe captures. Objective-C objects
         // stay on the callback thread, apart from immutable, retained CGImages.
+        token.check()?;
         unsafe { SCShareableContent::getShareableContentWithCompletionHandler(&handler) };
         let requests = receive(&rx, deadline)?;
         let mut remaining = MAX_PIXELS;
@@ -61,6 +64,7 @@ pub(crate) fn capture() -> Result<FrameSet, CaptureError> {
             .iter()
             .map(|request| {
                 let image = receive(&request.image, deadline)?;
+                token.check()?;
                 Ok(Frame::new(request.bounds, rgba(&image, &mut remaining)?)?)
             })
             .collect::<Result<Vec<_>, CaptureError>>();
@@ -109,11 +113,16 @@ fn failure(error: &NSError) -> CaptureError {
     CaptureError::Failed(error.localizedDescription().to_string())
 }
 
-fn request_displays(content: &SCShareableContent) -> Result<Vec<Pending>, CaptureError> {
+fn request_displays(
+    content: &SCShareableContent,
+    token: &Cancellation,
+    deadline: Instant,
+) -> Result<Vec<Pending>, CaptureError> {
     let mut requests = Vec::new();
     let mut remaining = MAX_PIXELS;
     // SAFETY: The shareable content and the retained array are live throughout enumeration.
     for screen in unsafe { content.displays() }.iter() {
+        token.check()?;
         let display = unsafe { screen.displayID() };
         if CGDisplayMirrorsDisplay(display) != 0 {
             continue;
@@ -135,11 +144,15 @@ fn request_displays(content: &SCShareableContent) -> Result<Vec<Pending>, Captur
         let (bounds, width, height) = geometry(layout, unsafe { filter.pointPixelScale() })?;
         reserve_pixels(&mut remaining, width, height)?;
         let (tx, image) = mpsc::channel();
+        let callback_token = token.clone();
         let handler = RcBlock::new(move |image: *mut CGImage, error: *mut NSError| {
             // SAFETY: Borrow only for this invocation. Retain the image before the
             // callback returns so the worker can convert it independently.
             let result = unsafe { reply(image.as_ref(), error.as_ref()) };
-            let _ = tx.send(result.map(Type::retain));
+            let _ = tx.send(result.and_then(|image| {
+                callback_token.check()?;
+                Ok(image.retain())
+            }));
         });
         // SAFETY: Validated pixel dimensions, a display filter and a heap block
         // with an owned sender can all be used by the asynchronous capture API.
@@ -148,6 +161,10 @@ fn request_displays(content: &SCShareableContent) -> Result<Vec<Pending>, Captur
             config.setWidth(width);
             config.setHeight(height);
             config.setShowsCursor(false);
+            if Instant::now() >= deadline {
+                return Err(CaptureError::Cancelled);
+            }
+            token.check()?;
             SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
                 &filter,
                 &config,
