@@ -8,3 +8,5 @@ image.workspace = true
 protocol.workspace = true
 thiserror.workspace = true
 tiny-skia.workspace = true
+ab_glyph = "0.2"
+epaint_default_fonts = "0.31.1"

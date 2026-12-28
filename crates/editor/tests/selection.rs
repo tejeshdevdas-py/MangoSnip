@@ -1,4 +1,17 @@
 use editor::{Action, Input::*, Rect, Selection};
+
+#[test]
+fn resize_drag_preserves_grab_offset() {
+    let mut s = Selection::new(area());
+    s.apply(Press([0, 5], false));
+    s.apply(Release([30, 35]));
+    s.apply(Press([27, 32], false));
+    s.apply(Release([27, 32]));
+    assert_eq!(s.area(), Some(Rect::new(0, 5, 30, 35)));
+    s.apply(Press([27, 32], false));
+    s.apply(Release([28, 34]));
+    assert_eq!(s.area(), Some(Rect::new(0, 5, 31, 37)));
+}
 fn area() -> Rect {
     Rect::new(-10, 0, 90, 90)
 }

@@ -1,5 +1,23 @@
 use editor::{Frame, FrameSet, Rect, flatten, plan_crop};
 use image::{Rgba, RgbaImage};
+
+#[test]
+fn fractional_display_rounds_both_edges_on_the_native_grid() {
+    let f = FrameSet::new(vec![
+        Frame::new(
+            Rect::new(-3, 0, 0, 3),
+            RgbaImage::from_fn(5, 5, |x, y| Rgba([x as u8, y as u8, 0, 255])),
+        )
+        .unwrap(),
+    ])
+    .unwrap();
+    let p = plan_crop(&f, Rect::new(-2, 1, -1, 2)).unwrap();
+    assert_eq!(p.size(), [1, 1]);
+    assert_eq!(
+        flatten(&f, &p, &[]).pixels.get_pixel(0, 0).0,
+        [2, 2, 0, 255]
+    );
+}
 fn tile(x: i32, scale: u32, red: u8) -> Frame {
     Frame::new(
         Rect::new(x, 0, x + 10, 10),

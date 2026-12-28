@@ -171,10 +171,30 @@ pub fn plan_crop(frames: &FrameSet, area: Rect) -> Result<CropPlan, CropError> {
         let [sx, sy] = frame.scale();
         scale = [scale[0].max(sx), scale[1].max(sy)];
     }
-    let size = [
+    let mut size = [
         (area.width() as f64 * scale[0]).round() as u32,
         (area.height() as f64 * scale[1]).round() as u32,
     ];
+    // On a single fractional-scale screen the origin can fall between two
+    // native pixels. Use the same endpoints for sample bounds and output size.
+    if let Some(frame) = frames
+        .frames()
+        .iter()
+        .find(|f| f.bounds.intersection(area) == Some(area))
+    {
+        let [sx, sy] = frame.scale();
+        let interval = |a: i32, b: i32, origin: i32, s: f64| {
+            ((f64::from(b - origin) * s).round() - (f64::from(a - origin) * s).round()) as u32
+        };
+        size = [
+            interval(area.left, area.right, frame.bounds.left, sx),
+            interval(area.top, area.bottom, frame.bounds.top, sy),
+        ];
+        scale = [
+            f64::from(size[0]) / f64::from(area.width()),
+            f64::from(size[1]) / f64::from(area.height()),
+        ];
+    }
     if size.contains(&0) {
         return Err(CropError::Empty);
     }

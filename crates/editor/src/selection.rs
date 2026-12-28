@@ -21,7 +21,7 @@ pub enum Input {
 enum Drag {
     Fresh([i32; 2], bool),
     Move(Rect, [i32; 2]),
-    Resize(Rect, [i32; 2]),
+    Resize(Rect, [i32; 2], [i32; 2]),
 }
 
 pub struct Selection {
@@ -102,7 +102,7 @@ impl Selection {
                 self.drag = Some(match self.area {
                     Some(r) if edge != [0, 0] => {
                         self.edge = edge;
-                        Drag::Resize(r, edge)
+                        Drag::Resize(r, edge, p)
                     }
                     Some(r) if r.contains(p) => Drag::Move(r, p),
                     _ => {
@@ -121,7 +121,14 @@ impl Selection {
                         r.valid().then_some(r)
                     }
                     Drag::Move(r, [a, b]) => Some(self.moved(r, [x - a, y - b])),
-                    Drag::Resize(r, edge) => Some(self.resized(r, [x, y], edge)),
+                    Drag::Resize(r, edge, [a, b]) => {
+                        let x0 = if edge[0] < 0 { r.left } else { r.right };
+                        let y0 = if edge[1] < 0 { r.top } else { r.bottom };
+                        let p = self
+                            .desktop
+                            .clamp([x0.saturating_add(x - a), y0.saturating_add(y - b)]);
+                        Some(self.resized(r, p, edge))
+                    }
                 };
                 if matches!(input, Release(_)) {
                     self.drag = None;
