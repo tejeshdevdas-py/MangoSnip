@@ -1,4 +1,4 @@
-use crate::tools::{Command, DARK, MINT, Tool, Tools, WHITE};
+use crate::tools::{Command, DARK, MINT, Tool, Toolbars, Tools, WHITE};
 use editor::{
     Action, Document, FrameSet, Input, Rect as Area, RenderedCrop, Selection, flatten, plan_crop,
 };
@@ -116,6 +116,9 @@ impl Overlay {
             self.doc.edits(),
         ))
     }
+    fn dragging(&self) -> bool {
+        self.selection.dragging() || !self.tools.points.is_empty()
+    }
     fn apply(&mut self, cmd: Command) -> Option<Request> {
         match cmd {
             Command::Copy => return Some(Request::Copy),
@@ -140,7 +143,7 @@ impl Overlay {
         v: &View,
         p: &egui::Painter,
         hover: Option<Pos2>,
-    ) -> (bool, Option<Command>) {
+    ) -> Option<Toolbars> {
         let uv = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
         let screen = p.clip_rect();
         p.rect_filled(screen, 0, C::BLACK);
@@ -154,7 +157,7 @@ impl Overlay {
                 .map(|pt| pt + vec2(20., 20.))
                 .unwrap_or(screen.center());
             label(p, pos, "Drag to select   ·   Esc to cancel", WHITE);
-            return (false, None);
+            return None;
         };
         let r = v.rect(area);
         for (lo, hi) in [
@@ -256,10 +259,10 @@ impl Overlay {
             .map(|p| format!("{} × {} px", p.size()[0], p.size()[1]))
             .unwrap_or_else(|e| e.to_string());
         label(p, r.min - vec2(0., 35.), dims, WHITE);
-        if self.selection.dragging() || !self.tools.points.is_empty() {
-            (false, None)
+        if self.dragging() {
+            None
         } else {
-            self.tools.bars(p, screen, r, hover)
+            Some(self.tools.bars(p, screen, r, hover))
         }
     }
     pub fn show(&mut self, ctx: &egui::Context) -> Option<Request> {
@@ -275,7 +278,8 @@ impl Overlay {
         let p = ctx
             .layer_painter(egui::LayerId::background())
             .with_clip_rect(screen);
-        let (over, cmd) = self.draw(ctx, &v, &p, hover);
+        let bars = self.draw(ctx, &v, &p, hover);
+        let toolbar_at = |pos| bars.as_ref().filter(|bar| bar.contains(pos));
         if let Some(err) = &self.error {
             label(
                 &p,
@@ -293,7 +297,7 @@ impl Overlay {
             return None;
         }
         let pt = v.coords(pointer);
-        let cursor = if over {
+        let cursor = if hover.and_then(toolbar_at).is_some() {
             CursorIcon::PointingHand
         } else if self.tools.tool != Tool::Select {
             CursorIcon::Crosshair
@@ -308,9 +312,32 @@ impl Overlay {
             }
         };
         ctx.set_cursor_icon(cursor);
-        for event in ctx.input(|i| i.events.clone()) {
+        let (events, double_click) = ctx.input(|i| {
+            // egui reports a double-click for the whole frame. The first release
+            // can be in this same batch and must still count as a single click.
+            let double_click = if i.pointer.button_double_clicked(PointerButton::Primary) {
+                i.events.iter().rposition(|event| {
+                    matches!(
+                        event,
+                        Event::PointerButton {
+                            button: PointerButton::Primary,
+                            pressed: false,
+                            ..
+                        }
+                    )
+                })
+            } else {
+                None
+            };
+            (i.events.clone(), double_click)
+        });
+        for (index, event) in events.into_iter().enumerate() {
+            // A live stroke (including blur) is only a preview until button-up.
+            // Process the release before permitting any output or history command.
+            let dragging = self.dragging();
+            let ready = !dragging && self.selection.area().is_some();
             let input = match event {
-                Event::Copy => Input::Copy,
+                Event::Copy if ready => Input::Copy,
                 Event::Cut => Input::Cancel,
                 Event::Key {
                     key,
@@ -323,23 +350,25 @@ impl Overlay {
                     match key {
                         Key::Escape => Input::Cancel,
                         Key::X if ctrl => Input::Cancel,
-                        Key::C if ctrl => Input::Copy,
-                        Key::S if ctrl && modifiers.shift => return Some(Request::SaveAs),
-                        Key::S if ctrl => Input::Save,
-                        Key::P if ctrl => return Some(Request::Print),
+                        _ if dragging => continue,
+                        Key::C if ctrl && ready => Input::Copy,
+                        Key::S if ctrl && ready && modifiers.shift => return Some(Request::SaveAs),
+                        Key::S if ctrl && ready => Input::Save,
+                        Key::P if ctrl && ready => return Some(Request::Print),
                         Key::A if ctrl && !repeat => Input::Toggle(if modifiers.shift {
                             self.frames.bounds()
                         } else {
                             self.frames.monitor_at(pt)
                         }),
-                        Key::Z if ctrl => {
-                            return self.apply(if modifiers.shift {
+                        Key::Z | Key::Y if ctrl => {
+                            ctx.request_repaint();
+                            self.apply(if key == Key::Y || modifiers.shift {
                                 Command::Redo
                             } else {
                                 Command::Undo
                             });
+                            continue;
                         }
-                        Key::Y if ctrl => return self.apply(Command::Redo),
                         Key::ArrowUp => Input::Nudge([0, -1], modifiers.shift),
                         Key::ArrowDown => Input::Nudge([0, 1], modifiers.shift),
                         Key::ArrowRight => Input::Nudge([1, 0], modifiers.shift),
@@ -359,9 +388,9 @@ impl Overlay {
                     modifiers,
                 } => {
                     self.error = None;
-                    if over {
+                    if !dragging && let Some(bars) = toolbar_at(pos) {
                         ctx.request_repaint();
-                        if let Some(cmd) = cmd {
+                        if let Some(cmd) = bars.command_at(pos) {
                             return self.apply(cmd);
                         }
                         continue;
@@ -375,9 +404,10 @@ impl Overlay {
                     {
                         if self.tools.tool == Tool::Text {
                             self.tools.text = Some((point, String::new()));
-                        } else {
-                            self.tools.points.push(point);
+                            ctx.request_repaint();
+                            return None;
                         }
+                        self.tools.points.push(point);
                         ctx.request_repaint();
                         continue;
                     }
@@ -402,11 +432,15 @@ impl Overlay {
                     if !self.selection.dragging() {
                         continue;
                     }
-                    if ctx.input(|i| i.pointer.button_double_clicked(PointerButton::Primary)) {
-                        self.selection.apply(Input::Release(v.coords(pos)));
-                        Input::Toggle(self.frames.monitor_at(v.coords(pos)))
+                    let point = v.coords(pos);
+                    if double_click == Some(index)
+                        && self.selection.area().is_some_and(|r| r.contains(point))
+                        && self.selection.hit_edge(point) == [0, 0]
+                    {
+                        self.selection.apply(Input::Release(point));
+                        Input::Toggle(self.frames.monitor_at(point))
                     } else {
-                        Input::Release(v.coords(pos))
+                        Input::Release(point)
                     }
                 }
                 Event::PointerMoved(pos) => {

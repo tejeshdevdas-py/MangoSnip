@@ -31,6 +31,8 @@ fn toggle_restores_bounds() {
     s.apply(Release([10, 15]));
     s.apply(Toggle(area()));
     assert_eq!(s.area(), Some(area()));
+    s.apply(Press([35, 35], false));
+    s.apply(Release([35, 35]));
     s.apply(Toggle(area()));
     assert_eq!(s.area(), Some(Rect::new(0, 5, 10, 15)));
 }

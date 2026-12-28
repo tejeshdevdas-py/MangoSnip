@@ -40,6 +40,23 @@ impl eframe::App for Probe {
     }
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.app.ui(ui, frame);
+        // Optional capture of the launcher's own frame, before the
+        // capture worker starts. Never read or save the desktop overlay.
+        if self.stage.load(Ordering::Relaxed) == 8
+            && !self.app.session.busy()
+            && let Some(path) = std::env::var_os("LUMENSHOT_TEST_LAUNCHER")
+        {
+            ui.ctx().request_screenshot(move |pixels| {
+                image::save_buffer(
+                    path,
+                    pixels.as_raw(),
+                    pixels.width() as u32,
+                    pixels.height() as u32,
+                    image::ColorType::Rgba8,
+                )
+                .unwrap();
+            });
+        }
         if self.stage.load(Ordering::Relaxed) == 3 {
             self.stage.store(6, Ordering::Relaxed);
             ui.ctx().request_repaint();
@@ -48,16 +65,20 @@ impl eframe::App for Probe {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.app.logic(ctx, frame);
         let stage = self.stage.load(Ordering::Relaxed);
-        eprintln!(
-            "Probe {stage}: {:?}, queued={}, editing={}, elapsed={:?}",
-            ctx.viewport_rect(),
-            self.app.queued.is_some(),
-            self.app.overlay.is_some(),
-            self.start.elapsed()
-        );
         match stage {
             0 => {
+                self.app.register_shortcut();
+                eprintln!("Shortcut registration: {:?}", self.app.session.shortcut);
+                self.stage.store(7, Ordering::Relaxed);
+                ctx.request_repaint();
+            }
+            7 => {
+                self.stage.store(8, Ordering::Relaxed);
+                ctx.request_repaint_after(Duration::from_millis(50));
+            }
+            8 => {
                 self.stage.store(1, Ordering::Relaxed);
+                self.app.auto_start = true;
                 ctx.request_repaint();
             }
             1 if self.app.overlay.is_some() => {
@@ -119,7 +140,6 @@ fn capture_drag_cancel() {
         "LumenShot smoke",
         options,
         Box::new(move |cc| {
-            eprintln!("Probe initialized");
             let ctx = &cc.egui_ctx;
             ui::configure(ctx);
             let (tx, rx) = mpsc::channel();
@@ -140,7 +160,7 @@ fn capture_drag_cancel() {
                     info: None,
                     queued: None,
                     screen_origin: None,
-                    auto_start: true,
+                    auto_start: false,
                     output: None,
                     first: true,
                 },

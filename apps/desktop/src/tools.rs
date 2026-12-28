@@ -46,6 +46,39 @@ const TOOLS: [Command; 11] = [
     Width,
 ];
 const OUTPUT: [Command; 6] = [Undo, Redo, Print, Save, Copy, Close];
+const PADDING: f32 = 5.;
+
+/// Hit testing uses the exact rectangles painted for this frame.
+pub struct Toolbars {
+    rects: [Rect; 2],
+    size: f32,
+}
+impl Toolbars {
+    pub fn contains(&self, pos: Pos2) -> bool {
+        self.rects.iter().any(|r| r.contains(pos))
+    }
+    pub fn command_at(&self, pos: Pos2) -> Option<Command> {
+        self.buttons()
+            .find_map(|(r, cmd)| r.contains(pos).then_some(cmd))
+    }
+    fn buttons(&self) -> impl Iterator<Item = (Rect, Command)> {
+        let size = self.size;
+        [
+            (self.rects[0], TOOLS.as_slice(), Vec2::Y),
+            (self.rects[1], OUTPUT.as_slice(), Vec2::X),
+        ]
+        .into_iter()
+        .flat_map(move |(bar, commands, axis)| {
+            let start = bar.min + Vec2::splat(PADDING);
+            commands.iter().enumerate().map(move |(i, &cmd)| {
+                (
+                    Rect::from_min_size(start + axis * size * i as f32, Vec2::splat(size)),
+                    cmd,
+                )
+            })
+        })
+    }
+}
 const PALETTE: [[u8; 3]; 7] = [
     [250, 75, 77],
     [255, 213, 50],
@@ -154,14 +187,13 @@ impl Tools {
         screen: Rect,
         area: Rect,
         hover: Option<Pos2>,
-    ) -> (bool, Option<Command>) {
+    ) -> Toolbars {
         let size = 32.0_f32
             .min((screen.height() - 20.) / 11.)
             .min((screen.width() - 20.) / 6.)
             .max(17.);
-        let padding = 5.;
-        let v = vec2(size, size * TOOLS.len() as f32) + Vec2::splat(padding * 2.);
-        let h = vec2(size * OUTPUT.len() as f32, size) + Vec2::splat(padding * 2.);
+        let v = vec2(size, size * TOOLS.len() as f32) + Vec2::splat(PADDING * 2.);
+        let h = vec2(size * OUTPUT.len() as f32, size) + Vec2::splat(PADDING * 2.);
         let fit = |xy: Pos2, s: Vec2| {
             xy.max(screen.min + Vec2::splat(5.))
                 .min(screen.max - s - Vec2::splat(5.))
@@ -190,15 +222,12 @@ impl Tools {
             };
             hr = Rect::from_min_size(fit(pos2(nx, hy), h), h);
         }
-        let mut over = false;
-        let mut active = None;
-        for (bar, commands, axis) in [
-            (vr, TOOLS.as_slice(), Vec2::Y),
-            (hr, OUTPUT.as_slice(), Vec2::X),
-        ] {
-            if hover.is_some_and(|pt| bar.contains(pt)) {
-                over = true
-            }
+        let bars = Toolbars {
+            rects: [vr, hr],
+            size,
+        };
+        let active = hover.and_then(|pos| bars.command_at(pos));
+        for bar in bars.rects {
             p.rect_filled(
                 bar.translate(vec2(0., 2.)).expand(1.),
                 9,
@@ -211,29 +240,21 @@ impl Tools {
                 Stroke::new(1.0_f32, C::from_white_alpha(48)),
                 StrokeKind::Inside,
             );
-            for (i, &cmd) in commands.iter().enumerate() {
-                let r = Rect::from_min_size(
-                    bar.min + Vec2::splat(padding) + axis * size * i as f32,
-                    Vec2::splat(size),
+        }
+        for (r, cmd) in bars.buttons() {
+            let selected = cmd == Pick(self.tool) || cmd == Copy;
+            if selected || active == Some(cmd) {
+                p.rect_filled(
+                    r.shrink(1.),
+                    5,
+                    if selected {
+                        MINT
+                    } else {
+                        C::from_white_alpha(36)
+                    },
                 );
-                let selected = cmd == Pick(self.tool) || cmd == Copy;
-                let hovered = hover.is_some_and(|pt| r.contains(pt));
-                if hovered {
-                    active = Some(cmd);
-                }
-                if selected || hovered {
-                    p.rect_filled(
-                        r.shrink(1.),
-                        5,
-                        if selected {
-                            MINT
-                        } else {
-                            C::from_white_alpha(36)
-                        },
-                    );
-                }
-                self.icon(p, r.center(), cmd, if selected { DARK } else { WHITE });
             }
+            self.icon(p, r.center(), cmd, if selected { DARK } else { WHITE });
         }
         if let (Some(pt), Some(cmd)) = (hover, active) {
             let text = match cmd {
@@ -266,7 +287,7 @@ impl Tools {
                 WHITE,
             );
         }
-        (over, active)
+        bars
     }
     fn icon(&self, p: &egui::Painter, o: Pos2, c: Command, col: C) {
         let stroke = Stroke::new(1.7_f32, col);

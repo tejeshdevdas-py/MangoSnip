@@ -96,7 +96,6 @@ impl Selection {
         use Input::*;
         match input {
             Press(p, quick) => {
-                self.restore = None;
                 let p = self.desktop.clamp(p);
                 let edge = self.hit_edge(p);
                 self.drag = Some(match self.area {
@@ -106,6 +105,7 @@ impl Selection {
                     }
                     Some(r) if r.contains(p) => Drag::Move(r, p),
                     _ => {
+                        self.restore = None;
                         self.area = None;
                         self.edge = [1, 1];
                         Drag::Fresh(p, quick)
@@ -115,6 +115,7 @@ impl Selection {
             Motion(p) | Release(p) => {
                 let [x, y] = self.desktop.clamp(p);
                 let drag = self.drag?;
+                let previous = self.area;
                 self.area = match drag {
                     Drag::Fresh(start, _) => {
                         let r = Rect::from_points(start, [x, y]);
@@ -130,6 +131,9 @@ impl Selection {
                         Some(self.resized(r, p, edge))
                     }
                 };
+                if self.area != previous {
+                    self.restore = None;
+                }
                 if matches!(input, Release(_)) {
                     self.drag = None;
                     if matches!(drag, Drag::Fresh(_, true)) && self.area.is_some() {

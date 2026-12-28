@@ -11,7 +11,9 @@ pub fn configure(ctx: &egui::Context) {
         s.visuals.panel_fill = DARK;
         s.visuals.window_fill = C::from_rgb(28, 44, 55);
         s.visuals.widgets.inactive.bg_fill = C::from_rgb(37, 54, 67);
+        s.visuals.widgets.inactive.weak_bg_fill = C::from_rgb(37, 54, 67);
         s.visuals.widgets.hovered.bg_fill = C::from_rgb(50, 72, 86);
+        s.visuals.widgets.hovered.weak_bg_fill = C::from_rgb(50, 72, 86);
         s.visuals.selection.bg_fill = C::from_rgb(37, 96, 92);
         s.visuals.override_text_color = Some(WHITE);
         s.spacing.button_padding = vec2(12., 7.);

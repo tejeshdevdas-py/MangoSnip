@@ -82,6 +82,15 @@ pub struct Shell {
     tray: Option<tray_icon::TrayIcon>,
 }
 impl Shell {
+    #[cfg(test)]
+    pub fn headless() -> Self {
+        Self {
+            keys: None,
+            bound: None,
+            #[cfg(any(windows, target_os = "macos"))]
+            tray: None,
+        }
+    }
     pub fn new(wake: Wake) -> Self {
         let mut keys = None;
         if platform::is_wayland() {

@@ -4,6 +4,8 @@
 mod live;
 mod output;
 mod overlay;
+#[cfg(test)]
+mod recovery;
 mod settings;
 mod shell;
 mod tools;
@@ -21,7 +23,7 @@ use std::{
 };
 
 const WIDTH: f32 = 424.;
-const HEIGHT: f32 = 405.;
+const HEIGHT: f32 = 378.;
 
 fn main() {
     if let Err(e) = run() {
@@ -79,16 +81,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 first: true,
             };
             ui::configure(ctx);
-            if !platform::is_wayland() {
-                let choice = app.settings.binding;
-                if !app.bind(choice) && choice == Binding::Default && app.bind(Binding::Alternative)
-                {
-                    app.info = Some(format!(
-                        "{} is busy. Using Ctrl + Shift + F9.",
-                        settings::label(choice)
-                    ));
-                }
-            }
+            app.register_shortcut();
             Ok(Box::new(app))
         }),
     )?;
@@ -111,6 +104,17 @@ struct Desktop {
     first: bool,
 }
 impl Desktop {
+    fn register_shortcut(&mut self) {
+        if !platform::is_wayland() {
+            let choice = self.settings.binding;
+            if !self.bind(choice) && choice == Binding::Default && self.bind(Binding::Alternative) {
+                self.info = Some(format!(
+                    "{} is busy. Using Ctrl + Shift + F9.",
+                    settings::label(choice)
+                ));
+            }
+        }
+    }
     fn bind(&mut self, choice: Binding) -> bool {
         match self.shell.bind(choice) {
             Ok(name) => {
@@ -303,6 +307,14 @@ impl Desktop {
             .export()
             .map_err(|e| e.to_string())
             .and_then(|crop| self.perform(request, &crop));
+        self.finish_output(ctx, request, result);
+    }
+    fn finish_output(
+        &mut self,
+        ctx: &egui::Context,
+        request: Request,
+        result: Result<Option<String>, String>,
+    ) {
         if let Ok(Some(message)) = result {
             self.info = Some(message);
             self.restore(ctx, !self.shell.has_tray() || request == Request::QuickSave);
@@ -371,6 +383,11 @@ impl eframe::App for Desktop {
         let ctx = ui.ctx();
         if let Some(overlay) = &mut self.overlay {
             if let Some(request) = overlay.show(ctx) {
+                let request = if request == Request::QuickSave && self.settings.folder().is_none() {
+                    Request::SaveAs
+                } else {
+                    request
+                };
                 if matches!(request, Request::Print | Request::SaveAs) {
                     ctx.send_viewport_cmd(V::WindowLevel(WindowLevel::Normal));
                     ctx.send_viewport_cmd(V::Visible(false));
