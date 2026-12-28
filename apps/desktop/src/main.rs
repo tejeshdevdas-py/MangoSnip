@@ -1,0 +1,387 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+#[cfg(all(test, windows))]
+mod live;
+mod output;
+mod overlay;
+mod settings;
+mod shell;
+mod tools;
+mod ui;
+use editor::{FrameSet, RenderedCrop};
+use eframe::egui::{self, ViewportCommand as V, WindowLevel, pos2, vec2};
+use overlay::{Overlay, Request};
+use platform::{Capture, CaptureError, Session, Shortcut};
+use settings::{Binding, Settings};
+use shell::{Event, Shell, Wake};
+use std::{
+    path::PathBuf,
+    sync::mpsc,
+    time::{Duration, Instant},
+};
+
+const WIDTH: f32 = 424.;
+const HEIGHT: f32 = 405.;
+
+fn main() {
+    if let Err(e) = run() {
+        rfd::MessageDialog::new()
+            .set_title("LumenShot")
+            .set_description(e.to_string())
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+    }
+}
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "linux")]
+    let _portal_runtime = platform::enter_portal_runtime()?;
+    let start = std::env::args_os().any(|arg| arg == "--capture");
+    let dir = directories::ProjectDirs::from("app", "LumenShot", "LumenShot")
+        .ok_or("Cannot find the settings folder.")?
+        .config_dir()
+        .to_owned();
+    let Some(instance) = shell::Instance::acquire(&dir, start)? else {
+        return Ok(());
+    };
+    let native = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([WIDTH, HEIGHT])
+            .with_resizable(false)
+            .with_title("LumenShot")
+            .with_icon(shell::icon()),
+        centered: true,
+        persist_window: false,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "LumenShot",
+        native,
+        Box::new(move |cc| {
+            let ctx = &cc.egui_ctx;
+            let (tx, rx) = mpsc::channel();
+            let wake = Wake(tx, ctx.clone());
+            instance.listen(wake.clone());
+            let shell = Shell::new(wake.clone());
+            let worker = Capture::new(move |frame| wake.send(Event::Frame(frame)));
+            let mut app = Desktop {
+                rx,
+                shell,
+                worker,
+                session: Session::default(),
+                settings: Settings::read(&dir),
+                dir,
+                overlay: None,
+                info: None,
+                queued: None,
+                screen_origin: None,
+                auto_start: start,
+                output: None,
+                first: true,
+            };
+            ui::configure(ctx);
+            if !platform::is_wayland() {
+                let choice = app.settings.binding;
+                if !app.bind(choice) && choice == Binding::Default && app.bind(Binding::Alternative)
+                {
+                    app.info = Some(format!(
+                        "{} is busy. Using Ctrl + Shift + F9.",
+                        settings::label(choice)
+                    ));
+                }
+            }
+            Ok(Box::new(app))
+        }),
+    )?;
+    Ok(())
+}
+
+struct Desktop {
+    rx: mpsc::Receiver<Event>,
+    shell: Shell,
+    worker: Capture,
+    session: Session,
+    settings: Settings,
+    dir: PathBuf,
+    overlay: Option<Overlay>,
+    info: Option<String>,
+    queued: Option<(u64, Instant)>,
+    screen_origin: Option<egui::Pos2>,
+    auto_start: bool,
+    output: Option<Request>,
+    first: bool,
+}
+impl Desktop {
+    fn bind(&mut self, choice: Binding) -> bool {
+        match self.shell.bind(choice) {
+            Ok(name) => {
+                self.session.shortcut = Shortcut::Active(name);
+                self.settings.binding = choice;
+                self.info = None;
+                true
+            }
+            Err(e) => {
+                if !matches!(self.session.shortcut, Shortcut::Active(_)) {
+                    self.session.shortcut = Shortcut::Unavailable(e.clone());
+                }
+                self.info = Some(e);
+                false
+            }
+        }
+    }
+    fn store(&mut self) {
+        if let Err(e) = self.settings.store(&self.dir) {
+            self.info = Some(format!("Settings could not be saved. {e}"));
+        }
+    }
+    fn begin(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.session.begin() else {
+            return;
+        };
+        self.info = None;
+        self.screen_origin = ctx.input(|i| i.viewport().outer_rect.map(|r| r.min));
+        ctx.send_viewport_cmd(V::Visible(false));
+        // Let the compositor remove the launcher and any tray menu before freezing.
+        let delay = Duration::from_millis(95);
+        self.queued = Some((id, Instant::now() + delay));
+        ctx.request_repaint_after(delay);
+    }
+    fn open(&mut self, ctx: &egui::Context) {
+        if self.session.busy() {
+            return;
+        }
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("Screenshot", &["png", "jpg", "jpeg", "bmp"])
+            .pick_file()
+        else {
+            return;
+        };
+        let load = || -> Result<FrameSet, Box<dyn std::error::Error>> {
+            let mut reader = image::ImageReader::open(path)?.with_guessed_format()?;
+            let mut limits = image::Limits::default();
+            limits.max_alloc = Some(400_000_000);
+            limits.max_image_width = Some(32768);
+            limits.max_image_height = Some(32768);
+            reader.limits(limits);
+            let image = reader.decode()?;
+            if u64::from(image.width()) * u64::from(image.height()) > 100_000_000 {
+                return Err("Image too large".into());
+            }
+            Ok(FrameSet::single(image.into_rgba8())?)
+        };
+        match load() {
+            Ok(frames) => {
+                self.screen_origin = ctx.input(|i| i.viewport().outer_rect.map(|r| r.min));
+                if let Some(id) = self.session.begin() {
+                    self.receive(ctx, platform::Captured(id, Ok(frames)), true);
+                }
+            }
+            Err(e) => self.info = Some(e.to_string()),
+        }
+    }
+    fn receive(&mut self, ctx: &egui::Context, captured: platform::Captured, import: bool) {
+        let Some(result) = self.session.finish(captured) else {
+            return;
+        };
+        match result {
+            Err(e) => {
+                if !matches!(e, CaptureError::Cancelled) {
+                    self.info = Some(e.to_string());
+                }
+                self.restore(ctx, true);
+            }
+            Ok(frames) => {
+                let b = frames.bounds();
+                self.overlay = Some(Overlay::new(ctx, frames));
+                ctx.send_viewport_cmd(V::Minimized(false));
+                ctx.send_viewport_cmd(V::Decorations(false));
+                ctx.send_viewport_cmd(V::WindowLevel(WindowLevel::AlwaysOnTop));
+                if import || platform::is_wayland() || cfg!(target_os = "macos") {
+                    ctx.send_viewport_cmd(V::Fullscreen(true));
+                } else {
+                    let scale = ctx.pixels_per_point();
+                    ctx.send_viewport_cmd(V::OuterPosition(pos2(
+                        b.left as f32 / scale,
+                        b.top as f32 / scale,
+                    )));
+                    ctx.send_viewport_cmd(V::InnerSize(vec2(
+                        b.width() as f32 / scale,
+                        b.height() as f32 / scale,
+                    )));
+                }
+                ctx.send_viewport_cmd(V::Visible(true));
+                ctx.send_viewport_cmd(V::Focus);
+                ctx.request_repaint();
+            }
+        }
+    }
+    fn restore(&mut self, ctx: &egui::Context, visible: bool) {
+        self.overlay = None;
+        self.queued = None;
+        self.output = None;
+        self.session.cancel();
+        if !visible {
+            ctx.send_viewport_cmd(V::Visible(false));
+        }
+        ctx.send_viewport_cmd(V::Fullscreen(false));
+        ctx.send_viewport_cmd(V::WindowLevel(WindowLevel::Normal));
+        ctx.send_viewport_cmd(V::Decorations(true));
+        ctx.send_viewport_cmd(V::InnerSize(vec2(WIDTH, HEIGHT)));
+        if let Some(pos) = self.screen_origin.take() {
+            ctx.send_viewport_cmd(V::OuterPosition(pos));
+        }
+        if visible {
+            ctx.send_viewport_cmd(V::Visible(true));
+            ctx.send_viewport_cmd(V::Minimized(false));
+            ctx.send_viewport_cmd(V::Focus);
+        }
+        ctx.request_repaint();
+    }
+    fn perform(&mut self, request: Request, crop: &RenderedCrop) -> Result<Option<String>, String> {
+        use platform::print::{PrintOutcome, print};
+        match request {
+            Request::Copy => platform::clipboard::copy_image(crop)
+                .map(|_| {
+                    Some(format!(
+                        "Copied {} × {} pixels.",
+                        crop.pixels.width(),
+                        crop.pixels.height()
+                    ))
+                })
+                .map_err(|e| format!("Cannot copy. Try again or save the file. {e}")),
+            Request::Print => print(crop)
+                .map(|p| match p {
+                    PrintOutcome::Printed => Some("Sent to printer.".into()),
+                    PrintOutcome::Cancelled => None,
+                })
+                .map_err(|e| e.to_string()),
+            Request::SaveAs | Request::QuickSave => {
+                let format = self.settings.format;
+                let path = if request == Request::QuickSave && self.settings.folder().is_some() {
+                    output::quick_save(crop, &self.settings.folder().unwrap(), format).map_err(
+                        |e| format!("Cannot save. Use Save as to choose another folder. {e}"),
+                    )?
+                } else {
+                    let ext = format.extension();
+                    let mut dialog = rfd::FileDialog::new()
+                        .add_filter(ext, [ext].as_slice())
+                        .set_file_name(format!("Screenshot.{ext}"));
+                    if let Some(dir) = self.settings.folder() {
+                        dialog = dialog.set_directory(dir);
+                    }
+                    let Some(mut path) = dialog.save_file() else {
+                        return Ok(None);
+                    };
+                    if path.extension().is_none() {
+                        path.set_extension(ext);
+                    }
+                    if !path
+                        .extension()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(ext))
+                    {
+                        return Err(format!("Use the .{ext} extension for the selected format."));
+                    }
+                    output::save(crop, &path, format)
+                        .map_err(|e| format!("Cannot save. Choose a new file name. {e}"))?;
+                    self.settings.directory = path.parent().map(|p| p.to_owned());
+                    self.store();
+                    path
+                };
+                Ok(Some(format!("Saved {}", path.display())))
+            }
+            Request::Cancel => Ok(None),
+        }
+    }
+    fn complete(&mut self, ctx: &egui::Context, request: Request) {
+        if request == Request::Cancel {
+            self.restore(ctx, !self.shell.has_tray());
+            return;
+        }
+        let result = self
+            .overlay
+            .as_ref()
+            .unwrap()
+            .export()
+            .map_err(|e| e.to_string())
+            .and_then(|crop| self.perform(request, &crop));
+        if let Ok(Some(message)) = result {
+            self.info = Some(message);
+            self.restore(ctx, !self.shell.has_tray() || request == Request::QuickSave);
+        } else {
+            if let Some(overlay) = &mut self.overlay {
+                overlay.error = result.err();
+            }
+            ctx.send_viewport_cmd(V::WindowLevel(WindowLevel::AlwaysOnTop));
+            ctx.send_viewport_cmd(V::Visible(true));
+            ctx.send_viewport_cmd(V::Focus);
+            ctx.request_repaint();
+        }
+    }
+}
+impl eframe::App for Desktop {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.first {
+            self.first = false;
+            ctx.request_repaint();
+        } else if std::mem::take(&mut self.auto_start) {
+            self.begin(ctx);
+        }
+        while let Ok(event) = self.rx.try_recv() {
+            match event {
+                Event::Capture => self.begin(ctx),
+                Event::Show if self.overlay.is_none() => self.restore(ctx, true),
+                Event::Show => {}
+                #[cfg(any(windows, target_os = "macos"))]
+                Event::Quit => {
+                    ctx.send_viewport_cmd(V::Close);
+                    return;
+                }
+                #[cfg(target_os = "linux")]
+                Event::Bound(result) => {
+                    self.session.shortcut = match result {
+                        Ok(s) => Shortcut::Active(s),
+                        Err(s) => Shortcut::Unavailable(s),
+                    }
+                }
+                Event::Frame(result) => self.receive(ctx, result, false),
+            }
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && self.overlay.is_some() {
+            ctx.send_viewport_cmd(V::CancelClose);
+            self.restore(ctx, !self.shell.has_tray());
+            return;
+        }
+        if let Some((id, due)) = self.queued {
+            if Instant::now() >= due {
+                self.queued = None;
+                if let Err(e) = self.session.start(&mut self.worker, id)
+                    && !matches!(e, CaptureError::Cancelled)
+                {
+                    self.info = Some(e.to_string());
+                    self.restore(ctx, true);
+                }
+            } else {
+                ctx.request_repaint_after(due.saturating_duration_since(Instant::now()));
+            }
+        }
+        if let Some(action) = self.output.take() {
+            self.complete(ctx, action);
+        }
+    }
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx();
+        if let Some(overlay) = &mut self.overlay {
+            if let Some(request) = overlay.show(ctx) {
+                if matches!(request, Request::Print | Request::SaveAs) {
+                    ctx.send_viewport_cmd(V::WindowLevel(WindowLevel::Normal));
+                    ctx.send_viewport_cmd(V::Visible(false));
+                    self.output = Some(request);
+                    ctx.request_repaint();
+                } else {
+                    self.complete(ctx, request);
+                }
+            }
+        } else if !self.session.busy() {
+            self.launcher(ui);
+        }
+    }
+}

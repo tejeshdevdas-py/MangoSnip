@@ -1,0 +1,51 @@
+name: Desktop
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            artifact: LumenShot-windows-x64.exe
+          - os: macos-15
+            artifact: LumenShot-macos-arm64.tar.gz
+          - os: ubuntu-24.04
+            artifact: LumenShot-linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev \
+            libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev
+
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --override
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - run: cargo build --release -p desktop --locked
+
+      - name: Stage Windows executable
+        if: runner.os == 'Windows'
+        run: Copy-Item target/release/lumenshot.exe ${{ matrix.artifact }}
+      - name: Preserve Unix executable permissions
+        if: runner.os != 'Windows'
+        run: tar -czf ${{ matrix.artifact }} -C target/release lumenshot
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ matrix.artifact }}
+          archive: false
+          if-no-files-found: error
