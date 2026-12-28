@@ -1,0 +1,16 @@
+{
+	# HTTP errors may otherwise include share links or request headers.
+	log default {
+		exclude http.log http.handlers.reverse_proxy
+	}
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$LUMENSHOT_DOMAIN} {
+	# The HTTP upstream preserves Host. Only trust the direct TCP peer's IP.
+	reverse_proxy server:8787 {
+		header_up X-Forwarded-For {remote_host}
+	}
+}

@@ -1,0 +1,21 @@
+# Allow only the locked workspace manifests, package entry points Cargo needs
+# for resolution, and the sources and embedded assets of the server build.
+**
+!Cargo.toml
+!Cargo.lock
+!apps/desktop/Cargo.toml
+!apps/desktop/src/main.rs
+!apps/server/Cargo.toml
+!apps/server/src/*.rs
+!apps/server/migrations/*.sql
+!apps/server/web/*.css
+!apps/server/web/*.html
+!apps/server/web/*.js
+!crates/client/Cargo.toml
+!crates/client/src/lib.rs
+!crates/editor/Cargo.toml
+!crates/editor/src/lib.rs
+!crates/platform/Cargo.toml
+!crates/platform/src/lib.rs
+!crates/protocol/Cargo.toml
+!crates/protocol/src/*.rs

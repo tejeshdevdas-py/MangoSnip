@@ -1,0 +1,55 @@
+name: lumenshot
+
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 90s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,nodev,size=64m
+    environment:
+      - LUMENSHOT_BIND=0.0.0.0:8787
+      - LUMENSHOT_PUBLIC_URL=https://${LUMENSHOT_DOMAIN:?Set LUMENSHOT_DOMAIN to a public hostname}
+      - LUMENSHOT_TRUST_PROXY=true
+      - LUMENSHOT_ALLOW_GUESTS=${LUMENSHOT_ALLOW_GUESTS:-false}
+      # Use the server defaults unless the operator supplied an override.
+      - LUMENSHOT_MAX_BYTES
+      - LUMENSHOT_MAX_PIXELS
+      - LUMENSHOT_MAX_STORAGE
+      - LUMENSHOT_RETENTION_SECS
+      - LUMENSHOT_SESSION_SECS
+      - LUMENSHOT_MUTATIONS_PER_MINUTE
+    volumes:
+      - data:/data
+    networks: [backend]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [server]
+    environment:
+      - LUMENSHOT_DOMAIN=${LUMENSHOT_DOMAIN:?Set LUMENSHOT_DOMAIN to a public hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge, backend]
+
+networks:
+  edge: {}
+  backend:
+    internal: true
+
+volumes:
+  data: {}
+  caddy_data: {}
+  caddy_config: {}
