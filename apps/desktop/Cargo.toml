@@ -1,0 +1,23 @@
+[package]
+name = "desktop"
+version.workspace = true
+edition.workspace = true
+default-run = "lumenshot"
+
+[[bin]]
+name = "lumenshot"
+path = "src/main.rs"
+
+[dependencies]
+editor.workspace = true
+platform.workspace = true
+image.workspace = true
+eframe = { version = "0.31.1", default-features = false, features = ["glow","default_fonts","x11","wayland"] }
+global-hotkey = "0.7"
+directories = "6"
+rfd = "0.15.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = {version = "0.21", default-features = false}

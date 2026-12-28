@@ -1,0 +1,10 @@
+[package]
+name = "editor"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+image.workspace = true
+protocol.workspace = true
+thiserror.workspace = true
+tiny-skia.workspace = true
