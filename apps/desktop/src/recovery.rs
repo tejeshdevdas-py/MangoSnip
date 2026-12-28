@@ -31,14 +31,15 @@ fn shortcut_skips_compositor_wait_only_after_hiding() {
     let mut app = test_app(&dir);
     app.hide_to_tray(&ctx);
     app.hidden_since = Some(Instant::now() - HIDE_DELAY);
-    app.shortcut(&ctx);
+    let frame = eframe::Frame::_new_kittest();
+    app.shortcut(&ctx, &frame);
     let pending = app.queued.unwrap();
     assert!(pending.1 <= Instant::now());
-    app.shortcut(&ctx);
+    app.shortcut(&ctx, &frame);
     assert_eq!(app.queued, Some(pending));
     app.restore(&ctx, true);
     let start = Instant::now();
-    app.shortcut(&ctx);
+    app.shortcut(&ctx, &frame);
     assert!(app.queued.unwrap().1 >= start + HIDE_DELAY);
     app.restore(&ctx, false);
     app.hidden_since = Some(Instant::now() - HIDE_DELAY);

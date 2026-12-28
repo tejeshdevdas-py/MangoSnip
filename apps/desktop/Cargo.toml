@@ -20,6 +20,8 @@ arboard.workspace = true
 editor.workspace = true
 platform.workspace = true
 image = { workspace = true, features = ["ico"] }
+png = "0.18"
+zlib-rs = { version = "0.6.10", default-features = false, features = ["rust-allocator", "std"] }
 eframe = { version = "0.38.1", default-features = false, features = ["glow","default_fonts","x11","wayland"] }
 global-hotkey = "0.7"
 directories = "6"
@@ -31,8 +33,9 @@ tempfile = "3"
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = {version = "0.21", default-features = false}
 
-[target.'cfg(windows)'.dev-dependencies]
+[target.'cfg(windows)'.dependencies]
 winit = "0.30"
+windows-sys = { version = "0.61.2", features = ["Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(windows)'.build-dependencies]
 find-msvc-tools = "0.1.18"

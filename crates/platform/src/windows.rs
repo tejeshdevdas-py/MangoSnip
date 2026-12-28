@@ -278,16 +278,47 @@ impl Dib {
 }
 
 fn opaque_rgba(bgrx: &[[u8; 4]]) -> Result<Vec<u8>, CaptureError> {
+    let count = bgrx.len();
     let mut pixels = Vec::new();
     pixels
-        .try_reserve_exact(bgrx.len())
+        .try_reserve_exact(count)
         .map_err(|_| CaptureError::Failed("Insufficient memory for the screenshot".into()))?;
     // Swizzle during the copy. Read BBGGRRXX as a word, discard GDI's reserved
     // byte, then store FFBBGGRR in little-endian order (R, G, B, 255).
-    pixels.extend(
-        bgrx.iter()
-            .map(|&p| ((u32::from_be_bytes(p) >> 8) | 0xff00_0000).to_le_bytes()),
-    );
+    let convert = |p| ((u32::from_be_bytes(p) >> 8) | 0xff00_0000).to_le_bytes();
+    // At 1080p and above, split the first write to the output pages across
+    // at most four cores. Smaller images don't justify starting extra threads.
+    if count >= 2_000_000
+        && let Ok(cores) = std::thread::available_parallelism()
+        && cores.get() > 1
+    {
+        let chunk = count.div_ceil(cores.get().min(4));
+        let target = &mut pixels.spare_capacity_mut()[..count];
+        let copy = |dst: &mut [std::mem::MaybeUninit<[u8; 4]>], src: &[[u8; 4]]| {
+            assert_eq!(dst.len(), src.len());
+            for (dst, &src) in dst.iter_mut().zip(src) {
+                dst.write(convert(src));
+            }
+        };
+        let copied = std::thread::scope(|scope| -> std::io::Result<()> {
+            let mut chunks = target.chunks_mut(chunk).zip(bgrx.chunks(chunk));
+            let (own, source) = chunks.next().unwrap();
+            for (dst, src) in chunks {
+                std::thread::Builder::new().spawn_scoped(scope, move || copy(dst, src))?;
+            }
+            copy(own, source);
+            Ok(())
+        });
+        if copied.is_ok() {
+            // SAFETY: equal-sized slices split at identical offsets. Every
+            // worker finished and wrote all of its disjoint output chunk.
+            unsafe { pixels.set_len(count) };
+            return Ok(pixels.into_flattened());
+        }
+        // Failure to start a worker leaves length zero. Retry the whole
+        // conversion on this thread after all successful workers joined.
+    }
+    pixels.extend(bgrx.iter().copied().map(convert));
     Ok(pixels.into_flattened())
 }
 
@@ -373,6 +404,18 @@ mod tests {
             .flat_map(|&[b, g, r, _]| [r, g, b, 255])
             .collect();
         assert_eq!(opaque_rgba(&source).unwrap(), expected);
+    }
+
+    #[test]
+    fn large_conversion_preserves_every_pixel_across_uneven_chunks() {
+        let source: Vec<_> = (0..2_000_003_u32)
+            .map(|i| i.wrapping_mul(3_981_218_125).to_le_bytes())
+            .collect();
+        let actual = opaque_rgba(&source).unwrap();
+        assert_eq!(actual.len(), 4 * source.len());
+        for (&[b, g, r, _], pixel) in source.iter().zip(actual.as_chunks::<4>().0) {
+            assert_eq!(*pixel, [r, g, b, 255]);
+        }
     }
 
     #[test]

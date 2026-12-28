@@ -69,7 +69,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Box::new(move |cc| {
             let ctx = &cc.egui_ctx;
             let (tx, rx) = mpsc::channel();
-            let wake = Wake(tx, ctx.clone());
+            let wake = Wake::new(tx, cc);
             instance.listen(wake.clone());
             let shell = Shell::new(wake.clone());
             let worker = Capture::new(move |frame| wake.send(Event::Frame(frame)));
@@ -154,7 +154,22 @@ impl Desktop {
     fn begin(&mut self, ctx: &egui::Context) {
         self.queue_capture(ctx, HIDE_DELAY);
     }
-    fn shortcut(&mut self, ctx: &egui::Context) {
+    fn shortcut(&mut self, ctx: &egui::Context, _frame: &eframe::Frame) {
+        if self.session.busy() {
+            return;
+        }
+        // On the Windows UI thread, hide the native window synchronously
+        // before dispatching the GDI read to the capture worker.
+        #[cfg(windows)]
+        if let Some(window) = _frame.winit_window() {
+            window.set_visible(false);
+            if window.is_visible() == Some(false) {
+                self.queue_capture(ctx, Duration::ZERO);
+                return;
+            }
+            self.queue_capture(ctx, HIDE_DELAY);
+            return;
+        }
         let hidden = self.hidden_since.map_or(Duration::ZERO, |t| t.elapsed());
         self.queue_capture(ctx, HIDE_DELAY.saturating_sub(hidden));
     }
@@ -374,7 +389,7 @@ impl Desktop {
     }
 }
 impl eframe::App for Desktop {
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.account.poll(ctx);
         if self.first {
             self.first = false;
@@ -385,7 +400,7 @@ impl eframe::App for Desktop {
         while let Ok(event) = self.rx.try_recv() {
             match event {
                 Event::Capture => self.begin(ctx),
-                Event::Shortcut => self.shortcut(ctx),
+                Event::Shortcut => self.shortcut(ctx, frame),
                 Event::Show if self.overlay.is_none() => self.restore(ctx, true),
                 Event::Show => {}
                 #[cfg(any(windows, target_os = "macos"))]

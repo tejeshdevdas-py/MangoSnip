@@ -1,3 +1,5 @@
+mod png_save;
+
 use editor::RenderedCrop;
 use image::ImageFormat;
 use serde::{Deserialize, Serialize};
@@ -35,13 +37,16 @@ pub fn save(crop: &RenderedCrop, path: &Path, format: Format) -> io::Result<()> 
     {
         // BMP writes one pixel at a time and JPEG can write one byte at a time.
         let mut writer = BufWriter::with_capacity(64 * 1024, tmp.as_file_mut());
-        if format == Format::Jpeg {
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 92)
+        match format {
+            Format::Png => png_save::write(&mut writer, &crop.pixels)?,
+            Format::Jpeg => image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 92)
                 .encode_image(&crop.pixels)
-        } else {
-            crop.pixels.write_to(&mut writer, format.image())
+                .map_err(io::Error::other)?,
+            Format::Bmp => crop
+                .pixels
+                .write_to(&mut writer, format.image())
+                .map_err(io::Error::other)?,
         }
-        .map_err(io::Error::other)?;
         writer.flush()?;
     }
     tmp.as_file_mut().sync_all()?;
@@ -119,10 +124,25 @@ mod tests {
     }
 
     #[test]
+    fn quick_save_roundtrips_a_large_noisy_png() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut crop = pattern(1301, 821);
+        let mut state = 1u32;
+        for pixel in crop.pixels.pixels_mut() {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            *pixel = Rgba(state.to_le_bytes());
+        }
+        let path = quick_save(&crop, dir.path(), Format::Png).unwrap();
+        assert!(image::open(path).unwrap().to_rgba8() == crop.pixels);
+    }
+
+    #[test]
     fn saved_bytes_match_unbuffered_encoders() {
         let dir = tempfile::tempdir().unwrap();
         let crop = pattern(257, 131);
-        for format in [Format::Bmp, Format::Png, Format::Jpeg] {
+        for format in [Format::Bmp, Format::Jpeg] {
             let mut reference = io::Cursor::new(Vec::new());
             if format == Format::Jpeg {
                 let rgb = image::DynamicImage::ImageRgba8(crop.pixels.clone()).into_rgb8();
@@ -146,8 +166,13 @@ mod tests {
     #[ignore = "Measures real file saves. Run in release mode with --ignored --nocapture"]
     fn benchmark_save() {
         let dir = tempfile::tempdir().unwrap();
-        let crop = pattern(1280, 720);
-        for format in [Format::Bmp, Format::Jpeg, Format::Png] {
+        for (format, w, h) in [
+            (Format::Bmp, 1280, 720),
+            (Format::Jpeg, 1280, 720),
+            (Format::Png, 1280, 720),
+            (Format::Png, 3840, 2160),
+        ] {
+            let crop = pattern(w, h);
             let save_one = |id| {
                 let start = std::time::Instant::now();
                 save_numbered(&crop, dir.path(), format, id).unwrap();
@@ -156,7 +181,7 @@ mod tests {
             save_one(0);
             let mut times: Vec<_> = (1..=7).map(save_one).collect();
             times.sort_unstable();
-            eprintln!("{format:?} 1280×720 median of 7 saves: {:?}", times[3]);
+            eprintln!("{format:?} {w}×{h} median of 7 saves: {:?}", times[3]);
         }
     }
 }

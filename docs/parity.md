@@ -1,10 +1,28 @@
-# MangoSnip 0.2.1 test results
+# MangoSnip 0.2.2 test results
 
-**112 tests passed on Windows x64.** The two manual benchmarks ran separately. The two live capture tests were skipped. They passed separately during earlier desktop development.
+**116 automated tests passed on Windows x64.** The default run skips two benchmarks and two interactive tests. The desktop and server passed Clippy checks for Windows x64, macOS arm64 and Linux x64.
+
+## Print Screen and PNG saves in 0.2.2
+
+Median times on one Windows PC using optimized builds.
+
+| Operation | 0.2.1 | 0.2.2 |
+| --- | ---: | ---: |
+| Shortcut to captured pixels, app in tray | 135.71 ms | 43.70 ms |
+| Shortcut to selection overlay prepared, app in tray | 239.58 ms | 64.44 ms |
+| Shortcut to captured pixels, launcher visible | 191.29 ms | 59.74 ms |
+| Shortcut to selection overlay prepared, launcher visible | 283.01 ms | 94.86 ms |
+| Save a synthetic 1280 × 720 desktop as PNG | 5.54 ms | 3.91 ms |
+| Save a synthetic 3840 × 2160 desktop as PNG | 22.21 ms | 7.40 ms |
+| Save a 3840 × 2160 mix of graphics and noise as PNG | 29.06 ms | 13.79 ms |
+
+The Windows timing harness sent the same event as the Print Screen listener from a background thread. It alternated between the visible launcher and the tray for five trials each per build. Capture time ended when the worker had the live desktop pixels. Overlay time ended when the app prepared the first full-size selection view. Keyboard delivery, GPU presentation and monitor refresh are outside those timings. The first overlay after launch took 284 ms in 0.2.2. A colored marker checked for the launcher in each capture. It appeared in the control run with hiding disabled and in none of the timed captures. The harness discarded all captured pixels in memory.
+
+The PNG comparison alternated versions over seven pairs after warmup. It included creating a temporary file, encoding, flushing, syncing and renaming it. The decoded images matched their inputs. The 4K desktop file shrank from 5.47 MB to 1.92 MB. Pure noise grew from 33.18 MB to 34.53 MB and a solid color from 166 KB to 324 KB. The encoder uses up to eight workers for large files. Sharing and gallery encoding are unchanged.
+
+## Earlier upgrade checks
 
 The Windows upgrade check used a temporary account and a sample image shared with the previous server. The packaged MangoSnip server served the same link and identical PNG bytes before and after the configuration variable names changed. The account and gallery still worked after signing in again. A desktop test verified that importing preferences leaves existing settings intact.
-
-Both Windows executables are unsigned. The macOS arm64 and Linux x64 builds passed Clippy checks on Windows. The Linux server also compiled and linked there. Neither app ran on macOS or Linux.
 
 ## Desktop performance in 0.2.1
 
@@ -22,7 +40,7 @@ Windows x64 release builds were compared on the same PC using synthetic images. 
 
 The editor test simulates 32 arrow gestures after one blur, timing two UI frames for each gesture. It includes preparing the texture updates. Each final export matched a complete redraw. A native memory bitmap supplied the Windows copy benchmark, with 100 samples after warmup. The save comparison alternated versions over seven pairs after warmup and included file creation, encoding, sync and rename. Output bytes matched across versions.
 
-The editor keeps one rendered selection of up to 64 MiB while editing. A changed crop, undo, redo or a revised label triggers a full redraw. Larger selections still render at full export resolution. When the app is already hidden in the tray, a global shortcut can start capture immediately. The launcher and tray menu retain the 95 ms delay to let the window disappear.
+The editor keeps one rendered selection of up to 64 MiB while editing. A changed crop, undo, redo or a revised label triggers a full redraw. Larger selections still render at full export resolution. Version 0.2.1 skipped a fixed 95 ms delay for shortcuts when already hidden in the tray. Requests from the launcher button and tray menu still allow time for those controls to disappear.
 
 Run the synthetic editor and file benchmarks separately on an idle computer. Both leave the desktop and clipboard untouched.
 

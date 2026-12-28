@@ -18,11 +18,47 @@ pub enum Event {
 }
 
 #[derive(Clone)]
-pub struct Wake(pub mpsc::Sender<Event>, pub egui::Context);
+pub struct Wake {
+    sender: mpsc::Sender<Event>,
+    ctx: egui::Context,
+    #[cfg(windows)]
+    window: Option<std::sync::Weak<winit::window::Window>>,
+}
 impl Wake {
+    pub fn new(sender: mpsc::Sender<Event>, cc: &eframe::CreationContext<'_>) -> Self {
+        Self {
+            sender,
+            ctx: cc.egui_ctx.clone(),
+            #[cfg(windows)]
+            window: cc.winit_window().map(std::sync::Arc::downgrade),
+        }
+    }
+
     pub fn send(&self, event: Event) {
-        let _ = self.0.send(event);
-        self.1.request_repaint();
+        if self.sender.send(event).is_err() {
+            return;
+        }
+        // eframe throttles both the shortcut and the completed frame by
+        // 100 ms when hidden. Windows ignores ordinary invalidation there.
+        #[cfg(windows)]
+        if let Some(window) = self.window.as_ref().and_then(std::sync::Weak::upgrade)
+            && (window.is_visible() == Some(false) || window.is_minimized() == Some(true))
+        {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_PAINT};
+            use winit::platform::windows::WindowExtWindows;
+            use winit::raw_window_handle::RawWindowHandle;
+            // SAFETY: the strong reference keeps the handle alive and
+            // PostMessageW is safe to call from the capture worker.
+            if let Ok(handle) = unsafe { window.window_handle_any_thread() }
+                && let RawWindowHandle::Win32(win) = handle.as_raw()
+            {
+                // SAFETY: post only to our own UI thread with no payload.
+                unsafe {
+                    PostMessageW(win.hwnd.get() as _, WM_PAINT, 0, 0);
+                }
+            }
+        }
+        self.ctx.request_repaint();
     }
 }
 

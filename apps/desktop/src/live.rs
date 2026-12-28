@@ -143,7 +143,7 @@ fn capture_drag_cancel() {
             let ctx = &cc.egui_ctx;
             ui::configure(ctx);
             let (tx, rx) = mpsc::channel();
-            let wake = Wake(tx, ctx.clone());
+            let wake = Wake::new(tx, cc);
             let shell = Shell::new(wake.clone());
             let worker = Capture::new(move |f| wake.send(Event::Frame(f)));
             Ok(Box::new(Probe {
