@@ -1,21 +1,23 @@
-# LumenShot
+# <img src="apps/assets/mangosnip.svg" width="40" alt=""> MangoSnip
 
-LumenShot is a Rust screenshot editor for Windows, macOS and Linux. You can capture, annotate, copy, save and print offline. Sharing links and browsing your gallery require a LumenShot server.
+MangoSnip is a Rust screenshot editor for Windows, macOS and Linux. You can capture, annotate, copy, save and print offline. Sharing links and browsing your gallery require a MangoSnip server.
+
+Upgrading an existing installation? The desktop app imports your settings on first launch. Follow the [server upgrade steps](docs/operations.md#upgrade-an-existing-installation) to keep your gallery and links.
 
 ## Take a screenshot
 
-On Windows x64, open `LumenShot.exe`. This unsigned build needs no installer or administrator rights. The launcher shows your shortcut and save folder.
+On Windows x64, open `MangoSnip.exe`. This unsigned build needs no installer or administrator rights. The launcher shows your shortcut and save folder.
 
-<img src="docs/launcher.png" alt="LumenShot launcher with Capture area, Open image and capture settings." width="380">
+<img src="docs/launcher.png" alt="MangoSnip launcher with Capture area, Open image and capture settings." width="380">
 
-1. Choose **Capture area** and drag across the frozen desktop. For quick copy, hold Ctrl before dragging, or Command on macOS. LumenShot copies the selection when you release the mouse.
+1. Choose **Capture area** and drag across the frozen desktop. For quick copy, hold Ctrl before dragging, or Command on macOS. MangoSnip copies the selection when you release the mouse.
 2. Drag inside the selection to move it. Drag a handle to resize it.
 3. Draw with the vertical toolbar. For text, choose **Text**, click inside the selection, type and press Enter. Choose **Move / resize** to adjust the selection again.
 4. Use the bottom toolbar to undo, redo, print, share, save, copy or cancel. Hover over a button for its name.
 
-To edit a PNG, JPEG or BMP, choose **Open image**. LumenShot saves to a new file and leaves the original unchanged.
+To edit a PNG, JPEG or BMP, choose **Open image**. MangoSnip saves to a new file and leaves the original unchanged.
 
-On Linux, keep LumenShot running until you paste. On Windows and macOS, reopen the launcher from the system tray or menu bar. Choose **Quit** to release the shortcut.
+On Linux, keep MangoSnip running until you paste. On Windows and macOS, reopen the launcher from the system tray or menu bar. Choose **Quit** to release the shortcut.
 
 ## Share a screenshot
 
@@ -26,9 +28,9 @@ On Linux, keep LumenShot running until you paste. On Windows and macOS, reopen t
 Open PowerShell in the folder with both executables. Replace `alice` with your username. Run `create-user` once and enter a password of at least 15 characters.
 
 ```powershell
-$env:LUMENSHOT_DATA_DIR = Join-Path $env:LOCALAPPDATA 'LumenShot\Server'
-.\LumenShot-Server.exe create-user alice
-.\LumenShot-Server.exe serve
+$env:MANGOSNIP_DATA_DIR = Join-Path $env:LOCALAPPDATA 'MangoSnip\Server'
+.\MangoSnip-Server.exe create-user alice
+.\MangoSnip-Server.exe serve
 ```
 
 Press Ctrl+C to stop the server. To restart it in a new PowerShell window, repeat the first and last commands.
@@ -53,9 +55,9 @@ The desktop app stores credentials in memory. Its session ends when you quit, sw
 
 ## Keyboard shortcuts
 
-Press Print Screen on Windows or X11, or Shift+Command+9 on macOS. If the shortcut is taken, LumenShot tries Ctrl+Shift+F9. On Wayland, approve the shortcut in the system prompt.
+Press Print Screen on Windows or X11, or Shift+Command+9 on macOS. If the shortcut is taken, MangoSnip tries Ctrl+Shift+F9. On Wayland, approve the shortcut in the system prompt.
 
-Launching LumenShot again opens the running app. Use `lumenshot --capture` to start a new capture.
+Launching MangoSnip again opens the running app. Use `mangosnip --capture` to start a new capture.
 
 On macOS, use Command in place of Ctrl in this table.
 
@@ -76,7 +78,7 @@ On macOS, use Command in place of Ctrl in this table.
 
 ## Privacy
 
-LumenShot keeps the full capture in memory while you edit. It exports only the selection and your finished annotations. The system capture tool, clipboard history or print queue may keep a copy. Blur can leave details recognizable. Crop out sensitive information before sharing.
+MangoSnip keeps the full capture in memory while you edit. It exports only the selection and your finished annotations. The system capture tool, clipboard history or print queue may keep a copy. Blur can leave details recognizable. Crop out sensitive information before sharing.
 
 See [platform tests and known limits](docs/parity.md) for display scaling, Wayland permissions and shortcut restrictions.
 
@@ -93,7 +95,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-The build writes `lumenshot` and `lumenshot-server` to `target/release/`. Windows adds `.exe` to both names.
+The build writes `mangosnip` and `mangosnip-server` to `target/release/`. Windows adds `.exe` to both names.
 
 Two optional Windows tests read and discard live screen pixels. Run each separately in an interactive session.
 

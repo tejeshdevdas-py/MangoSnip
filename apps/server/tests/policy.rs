@@ -7,6 +7,27 @@ use server::{Config, app, open};
 use std::net::SocketAddr;
 use tower::ServiceExt;
 
+#[test]
+fn server_settings_fall_back_to_the_previous_prefix_per_variable() {
+    let old = tempfile::tempdir().unwrap();
+    let new = tempfile::tempdir().unwrap();
+    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_mangosnip-server"));
+    command
+        .env_clear()
+        .env("LUMENSHOT_DATA_DIR", old.path())
+        .env("LUMENSHOT_MAX_BYTES", "invalid")
+        .arg("cleanup");
+    let rejected = command.output().unwrap();
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("LUMENSHOT_MAX_BYTES"));
+    command.env("MANGOSNIP_MAX_BYTES", "1024");
+    assert!(command.output().unwrap().status.success());
+    assert!(old.path().join("mangosnip.sqlite3").is_file());
+    command.env("MANGOSNIP_DATA_DIR", new.path());
+    assert!(command.output().unwrap().status.success());
+    assert!(new.path().join("mangosnip.sqlite3").is_file());
+}
+
 fn request(method: &str, path: &str, host: &str) -> axum::http::request::Builder {
     Request::builder()
         .method(method)

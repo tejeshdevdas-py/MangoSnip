@@ -11,7 +11,8 @@
 !apps/server/web/*.css
 !apps/server/web/*.html
 !apps/server/web/*.js
-!apps/server/web/*.svg
+!apps/assets/build.rs
+!apps/assets/mangosnip.svg
 !crates/client/Cargo.toml
 !crates/client/src/lib.rs
 !crates/editor/Cargo.toml

@@ -81,11 +81,20 @@ async function smoke(origin,browser) {
   };
   const page=await open(), viewer=await open();
   await page.goto(origin+'/gallery');
+  await page.getByRole('heading',{name:'Sign in to MangoSnip'}).waitFor();
+  const icon = await page.locator('link[rel="icon"]').getAttribute('href');
+  assert.equal(icon,'/assets/mangosnip.svg');
+  const logo = await fetch(origin+icon);
+  assert.equal(logo.status,200);
+  assert.equal(logo.headers.get('content-type'),'image/svg+xml');
+  assert.match(await logo.text(),/<svg\b/);
   await page.getByLabel('Username').fill(name);
   await page.getByLabel('Password',{exact:true}).fill(password);
   await snapshot(page,'login');
   await by(page,'Sign in').click();
   await page.getByText('Your gallery is empty').waitFor();
+  assert.equal(await page.title(),'Screenshots · MangoSnip');
+  await page.getByRole('link',{name:'MangoSnip gallery'}).waitFor();
   const urls = [];
   for (let i=0;i<3;i++) {
     const url = await share(page,i);
@@ -133,6 +142,7 @@ async function smoke(origin,browser) {
   await page.getByText(literal).waitFor();
   await viewer.goto(urls[1]);
   await viewer.getByText(literal).waitFor();
+  assert.match(await viewer.locator('a[download]').getAttribute('download'),/^mangosnip-[a-f0-9]{32}\.png$/);
   assert.equal(await viewer.locator('probe').count(),0);
   await viewer.locator('.viewer img').click();
   await by(viewer,'Report').click();
@@ -149,7 +159,7 @@ async function smoke(origin,browser) {
   // Start a test desktop consent flow and intercept only its local callback.
   const challenge = createHash('sha256').update('v'.repeat(43)).digest('base64url');
   const redirect = 'http://127.0.0.1:32123/callback';
-  const params = new URLSearchParams({response_type:'code',client_id:'lumenshot-desktop',
+  const params = new URLSearchParams({response_type:'code',client_id:'mangosnip-desktop',
     redirect_uri:redirect,code_challenge:challenge,code_challenge_method:'S256',state:Buffer.alloc(32,97).toString('base64url')});
   await page.route(redirect+'?*',route=>route.fulfill({body:'Connected'}));
   await page.goto(origin+'/authorize?'+params);
@@ -185,9 +195,9 @@ async function smoke(origin,browser) {
   const origin='http://'+bind;
   port.close();
   await once(port,'close');
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lumenshot-smoke-'));
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('LUMENSHOT_')));
-  Object.assign(env,{LUMENSHOT_DATA_DIR:dir,LUMENSHOT_BIND:bind});
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mangosnip-smoke-'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k])=>!/^(MANGOSNIP|LUMENSHOT)_/i.test(k)));
+  Object.assign(env,{MANGOSNIP_DATA_DIR:dir,MANGOSNIP_BIND:bind});
   let child,browser;
   try {
     const user=spawnSync(executable,['create-user',name,'--password-stdin'],{windowsHide:true,env,input:password+'\n'});

@@ -1,5 +1,5 @@
 use crate::{ApiError, Result};
-use std::{env, net::SocketAddr, path::PathBuf, str::FromStr};
+use std::{env, ffi::OsString, net::SocketAddr, path::PathBuf, str::FromStr};
 use url::Url;
 
 /// Serve one origin only. Never construct external URLs from Host or forwarding headers.
@@ -18,15 +18,21 @@ pub struct Config {
     pub trust_proxy: bool,
 }
 
+fn variable(suffix: &str) -> Option<(String, OsString)> {
+    ["MANGOSNIP", "LUMENSHOT"].into_iter().find_map(|prefix| {
+        let name = format!("{prefix}_{suffix}");
+        env::var_os(&name).map(|value| (name, value))
+    })
+}
+
 fn setting<T: FromStr>(suffix: &str, fallback: T) -> Result<T> {
-    let name = format!("LUMENSHOT_{suffix}");
-    match env::var(&name) {
-        Ok(value) => value
-            .parse()
-            .map_err(|_| ApiError::bad(format!("Invalid {name}."))),
-        Err(env::VarError::NotPresent) => Ok(fallback),
-        Err(_) => Err(ApiError::bad(format!("Invalid {name}."))),
-    }
+    let Some((name, value)) = variable(suffix) else {
+        return Ok(fallback);
+    };
+    value
+        .to_str()
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| ApiError::bad(format!("Invalid {name}.")))
 }
 
 impl Config {
@@ -46,8 +52,8 @@ impl Config {
         }
     }
     pub fn from_env() -> Result<Self> {
-        let dir = env::var_os("LUMENSHOT_DATA_DIR")
-            .map(PathBuf::from)
+        let dir = variable("DATA_DIR")
+            .map(|(_, path)| PathBuf::from(path))
             .unwrap_or_else(|| PathBuf::from("data"));
         let mut c = Self::local(dir);
         c.bind = setting("BIND", c.bind)?;
@@ -70,7 +76,7 @@ impl Config {
     pub(crate) fn validate(&mut self) -> Result<()> {
         let invalid = || {
             ApiError::bad(
-                "Set LUMENSHOT_PUBLIC_URL to an HTTPS origin or a loopback HTTP address, with no path or credentials.",
+                "Set MANGOSNIP_PUBLIC_URL to an HTTPS origin or a loopback HTTP address, with no path or credentials.",
             )
         };
         let url = Url::parse(&self.public_url).map_err(|_| invalid())?;

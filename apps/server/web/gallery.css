@@ -137,7 +137,7 @@ header {
 .header-inner { min-height: 4.75rem; gap: 1.3rem }
 .brand { gap: .72rem; color: var(--ink); font-size: 1.29rem; font-weight: 650; letter-spacing: -.044em }
 .logo {
-  background: url("/assets/lumenshot.svg") center/contain no-repeat;
+  background: url("/assets/mangosnip.svg") center/contain no-repeat;
   width: 2.25rem;
   height: 2.25rem;
   display: inline-block;

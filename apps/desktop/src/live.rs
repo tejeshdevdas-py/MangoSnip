@@ -44,7 +44,7 @@ impl eframe::App for Probe {
         // capture worker starts. Never read or save the desktop overlay.
         if self.stage.load(Ordering::Relaxed) == 8
             && !self.app.session.busy()
-            && let Some(path) = std::env::var_os("LUMENSHOT_TEST_LAUNCHER")
+            && let Some(path) = std::env::var_os("MANGOSNIP_TEST_LAUNCHER")
         {
             ui.ctx().request_screenshot(move |pixels| {
                 image::save_buffer(
@@ -137,7 +137,7 @@ fn capture_drag_cancel() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().to_owned();
     eframe::run_native(
-        "LumenShot smoke",
+        "MangoSnip smoke",
         options,
         Box::new(move |cc| {
             let ctx = &cc.egui_ctx;

@@ -23,7 +23,7 @@ use url::{Host, Url};
 use uuid::Uuid;
 
 pub const DEFAULT_ORIGIN: &str = "http://127.0.0.1:8787";
-const CLIENT_ID: &str = "lumenshot-desktop";
+const CLIENT_ID: &str = "mangosnip-desktop";
 const MAX_REPLY: usize = 1_048_576;
 
 #[derive(Debug, Error)]
@@ -50,7 +50,7 @@ pub enum ClientError {
     Full,
     #[error("Unable to receive a browser sign-in on this computer.")]
     Callback,
-    #[error("Sign-in timed out. Start again from LumenShot.")]
+    #[error("Sign-in timed out. Start again from MangoSnip.")]
     LoginTimeout,
     #[error("The guest deletion key is no longer available.")]
     NoKey,
@@ -403,12 +403,12 @@ async fn receive_code(socket: TcpListener, host: String, state: String) -> Resul
                 {
                     (
                         StatusCode::OK,
-                        "Return to LumenShot to finish signing in. You may close this tab.",
+                        "Return to MangoSnip to finish signing in. You may close this tab.",
                     )
                 } else {
                     (
                         StatusCode::BAD_REQUEST,
-                        "Invalid or expired sign-in. Return to LumenShot.",
+                        "Invalid or expired sign-in. Return to MangoSnip.",
                     )
                 };
                 (

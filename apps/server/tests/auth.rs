@@ -12,7 +12,7 @@ use url::Url;
 
 const PASSWORD: &str = "test-only passphrase";
 const CALLBACK: &str = "http://127.0.0.1:49153/callback";
-const CLIENT: &str = "lumenshot-desktop";
+const CLIENT: &str = "mangosnip-desktop";
 
 async fn request(state: &AppState, path: &str, headers: &[(&str, &str)], body: Value) -> Response {
     let mut req = if path == "/v1/me" {

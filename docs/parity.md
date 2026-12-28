@@ -1,18 +1,20 @@
-# LumenShot 0.2 test results
+# MangoSnip 0.2 test results
 
-**89 tests passed on Windows x64.** The redesign check skipped the two live capture tests. They passed separately during earlier desktop development.
+**92 tests passed on Windows x64.** This run skipped the two live capture tests. They passed separately during earlier desktop development.
+
+The Windows upgrade check used a temporary account and a sample image shared with the previous server. The packaged MangoSnip server served the same link and identical PNG bytes before and after the configuration variable names changed. The account and gallery still worked after signing in again. A desktop test verified that importing preferences leaves existing settings intact.
 
 Both Windows executables are unsigned. The macOS arm64 and Linux x64 builds passed Clippy checks on Windows. The Linux server also compiled and linked there. Neither app ran on macOS or Linux.
 
 ## Sharing and recovery
 
-Scenario codes match the [release checklist](superpowers/specs/2026-12-28-lightshot-parity.md) and [plan](superpowers/plans/2026-12-28-lightshot-rust.md).
+Scenario codes match the [release checklist](superpowers/specs/2026-12-28-mangosnip-parity.md) and [plan](superpowers/plans/2026-12-28-mangosnip-rust.md).
 
 The browser test used two Chrome profiles, generated images and a test clipboard. The packaged server ran locally with temporary accounts. The checks covered keyboard navigation in Quick Look, caption sorting, search and switching to list view. The visual review included the gallery at desktop and phone widths, the browser's dark appearance and the Windows editor at 150% scaling.
 
 | Scenario | Result | Next check |
 | --- | --- | --- |
-| S1. Share a link | Retrying after a lost reply returned the same link. Tests also covered approval, progress, cancellation, guest deletion, reports and takedowns. | Test X and Facebook sharing over HTTPS. LumenShot hides these options for local links. |
+| S1. Share a link | Retrying after a lost reply returned the same link. Tests also covered approval, progress, cancellation, guest deletion, reports and takedowns. | Test X and Facebook sharing over HTTPS. MangoSnip hides these options for local links. |
 | S2. Manage a gallery | Owners could search and sort screenshots, preview them and edit captions. Another account could neither list nor edit their images. Deletion blocked the page, image, thumbnail and metadata. | Sign in on a public host and paste a link into another app. |
 | R1. Distribute the apps | The build produced portable Windows executables and a Linux server archive. | Run the [hosted builds](../.github/workflows/desktop.yml). Sign the packages and test installation, upgrades and removal. |
 | R2. Restore the service | Restoring an older database with newer revocation records kept deleted links unavailable. | The test machine lacked Docker and Caddy. Test [HTTPS and recovery](operations.md) on a second host. |
@@ -32,13 +34,13 @@ The Windows test registered Print Screen on a 2560 × 1440 desktop at 150% scali
 | E1. Annotate | Tests checked clipping, undo, resizing, color and opacity. | Test complex scripts and text input methods. Editing existing annotations remains planned. |
 | E2. Copy or save | Tests checked PNG, BMP and JPEG output, names, shortcuts and cancellation. They simulated disk and clipboard errors. | Try a full disk and a busy clipboard. On Wayland, paste after closing the editor. |
 | E3. Print | Tests checked page count, dimensions, layout, margins and colors with generated images. | Try each print dialog, cancel a job and print a physical page. |
-| E4. Save preferences | LumenShot remembers the shortcut preset, save folder, format and server address. | Language, light mode, startup at login and restoring the last selection remain planned. |
+| E4. Save preferences | MangoSnip remembers the shortcut preset, save folder, format and server address. | Language, light mode, startup at login and restoring the last selection remain planned. |
 
 ## Known limits
 
-Windows and X11 show the whole desktop in one window. macOS and Wayland show a scaled overview. LumenShot keeps the original pixels but measures selections in desktop coordinates. On Retina, one arrow key press can move several pixels. Exports stop at 100 million pixels.
+Windows and X11 show the whole desktop in one window. macOS and Wayland show a scaled overview. MangoSnip keeps the original pixels but measures selections in desktop coordinates. On Retina, one arrow key press can move several pixels. Exports stop at 100 million pixels.
 
-The Wayland picker returns one image. Retries wait for the prompt to close. The launcher may stay visible or minimized. If the desktop offers no shortcut, use the launcher or assign `lumenshot --capture` in desktop settings.
+The Wayland picker returns one image. Retries wait for the prompt to close. The launcher may stay visible or minimized. If the desktop offers no shortcut, use the launcher or assign `mangosnip --capture` in desktop settings.
 
 The editor uses tiny-skia and bundled fonts with ab_glyph. Font fallback and text shaping are limited. Drawing tools offer seven colors and four widths. Blur can leave sensitive information visible.
 

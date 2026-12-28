@@ -30,7 +30,7 @@ const HEIGHT: f32 = 480.;
 fn main() {
     if let Err(e) = run() {
         rfd::MessageDialog::new()
-            .set_title("LumenShot")
+            .set_title("MangoSnip")
             .set_description(e.to_string())
             .set_level(rfd::MessageLevel::Error)
             .show();
@@ -40,25 +40,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "linux")]
     let _portal_runtime = platform::enter_portal_runtime()?;
     let start = std::env::args_os().any(|arg| arg == "--capture");
-    let dir = directories::ProjectDirs::from("app", "LumenShot", "LumenShot")
+    let dir = directories::ProjectDirs::from("app", "MangoSnip", "MangoSnip")
         .ok_or("Cannot find the settings folder.")?
         .config_dir()
         .to_owned();
     let Some(instance) = shell::Instance::acquire(&dir, start)? else {
         return Ok(());
     };
+    if let Some(previous) = directories::ProjectDirs::from("app", "LumenShot", "LumenShot") {
+        Settings::import_if_missing(previous.config_dir(), &dir)?;
+    }
     let native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([WIDTH, HEIGHT])
             .with_resizable(false)
-            .with_title("LumenShot")
+            .with_title("MangoSnip")
             .with_icon(shell::icon()),
         centered: true,
         persist_window: false,
         ..Default::default()
     };
     eframe::run_native(
-        "LumenShot",
+        "MangoSnip",
         native,
         Box::new(move |cc| {
             let ctx = &cc.egui_ctx;

@@ -231,11 +231,11 @@ async fn logout_revokes_session() {
     assert!(owner.gallery(48, 0).await.is_err());
     assert!(owner.share(&crop(), Uuid::new_v4()).await.is_err());
     let second = site.desktop(&cookie, &csrf).await;
-    let status = std::process::Command::new(env!("CARGO_BIN_EXE_lumenshot-server"))
-        .env("LUMENSHOT_BIND", "127.0.0.1:8787")
-        .env("LUMENSHOT_PUBLIC_URL", "http://127.0.0.1:8787")
-        .env("LUMENSHOT_TRUST_PROXY", "false")
-        .env("LUMENSHOT_DATA_DIR", site.dir.path())
+    let status = std::process::Command::new(env!("CARGO_BIN_EXE_mangosnip-server"))
+        .env("MANGOSNIP_BIND", "127.0.0.1:8787")
+        .env("MANGOSNIP_PUBLIC_URL", "http://127.0.0.1:8787")
+        .env("MANGOSNIP_TRUST_PROXY", "false")
+        .env("MANGOSNIP_DATA_DIR", site.dir.path())
         .arg("invalidate-sessions")
         .status()
         .unwrap();

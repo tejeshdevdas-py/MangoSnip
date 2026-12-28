@@ -48,7 +48,7 @@ pub(super) fn print(crop: &RenderedCrop) -> Result<PrintOutcome, PrintError> {
         view.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
         view.setFrameSize(NSSize::new(target.width, target.height));
         let operation = NSPrintOperation::printOperationWithView_printInfo(&view, &info);
-        operation.setJobTitle(Some(ns_string!("LumenShot")));
+        operation.setJobTitle(Some(ns_string!("MangoSnip")));
         operation.setShowsPrintPanel(true);
         operation.setShowsProgressPanel(true);
         let completed = operation.runOperation();

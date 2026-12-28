@@ -12,14 +12,14 @@ jobs:
       matrix:
         include:
           - os: windows-2025
-            artifact: LumenShot-windows-x64.exe
-            server: LumenShot-Server-windows-x64.exe
+            artifact: MangoSnip-windows-x64.exe
+            server: MangoSnip-Server-windows-x64.exe
           - os: macos-15
-            artifact: LumenShot-macos-arm64.tar.gz
-            server: LumenShot-Server-macos-arm64.tar.gz
+            artifact: MangoSnip-macos-arm64.tar.gz
+            server: MangoSnip-Server-macos-arm64.tar.gz
           - os: ubuntu-24.04
-            artifact: LumenShot-linux-x64.tar.gz
-            server: LumenShot-Server-linux-x64.tar.gz
+            artifact: MangoSnip-linux-x64.tar.gz
+            server: MangoSnip-Server-linux-x64.tar.gz
     runs-on: ${{ matrix.os }}
     env:
       MACOSX_DEPLOYMENT_TARGET: "14.0"
@@ -43,7 +43,7 @@ jobs:
       - name: Validate container and reverse proxy
         if: runner.os == 'Linux'
         env:
-          LUMENSHOT_DOMAIN: shots.example.test
+          MANGOSNIP_DOMAIN: shots.example.test
         run: |
           docker compose -f deploy/compose.yaml config -q
           docker compose -f deploy/compose.yaml build server
@@ -53,18 +53,18 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           npm install --prefix "$RUNNER_TEMP/qa" --no-audit --ignore-scripts playwright-core@1.66.1
-          NODE_PATH="$RUNNER_TEMP/qa/node_modules" CHROME_BIN="$(command -v google-chrome)" node apps/server/tests/browser.cjs target/release/lumenshot-server
+          NODE_PATH="$RUNNER_TEMP/qa/node_modules" CHROME_BIN="$(command -v google-chrome)" node apps/server/tests/browser.cjs target/release/mangosnip-server
 
       - name: Stage Windows executable
         if: runner.os == 'Windows'
         run: |
-          Copy-Item target/release/lumenshot.exe ${{ matrix.artifact }}
-          Copy-Item target/release/lumenshot-server.exe ${{ matrix.server }}
+          Copy-Item target/release/mangosnip.exe ${{ matrix.artifact }}
+          Copy-Item target/release/mangosnip-server.exe ${{ matrix.server }}
       - name: Preserve Unix executable permissions
         if: runner.os != 'Windows'
         run: |
-          tar -czf ${{ matrix.artifact }} -C target/release lumenshot
-          tar -czf ${{ matrix.server }} -C target/release lumenshot-server
+          tar -czf ${{ matrix.artifact }} -C target/release mangosnip
+          tar -czf ${{ matrix.server }} -C target/release mangosnip-server
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ matrix.artifact }}

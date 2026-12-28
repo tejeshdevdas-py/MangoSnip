@@ -160,7 +160,7 @@ fn logo(ui: &mut Ui) {
             );
             let texture = ui
                 .ctx()
-                .load_texture("LumenShot", pixels, egui::TextureOptions::LINEAR);
+                .load_texture("MangoSnip", pixels, egui::TextureOptions::LINEAR);
             ui.ctx().data_mut(|d| d.insert_temp(id, texture.clone()));
             texture
         });
@@ -519,7 +519,7 @@ impl Desktop {
                     logo(ui);
                     ui.add_space(4.);
                     ui.label(
-                        Text::new("LumenShot")
+                        Text::new("MangoSnip")
                             .font(emphasis(24.))
                             .extra_letter_spacing(-0.65),
                     );

@@ -16,7 +16,7 @@ use subtle::ConstantTimeEq;
 
 use crate::{ApiError, AppState, Result, digest, now, random_key};
 
-const CLIENT_ID: &str = "lumenshot-desktop";
+const CLIENT_ID: &str = "mangosnip-desktop";
 const GRANT_SECONDS: i64 = 120;
 const MAX_PASSWORD_BYTES: usize = 1024;
 
@@ -154,11 +154,11 @@ pub async fn invalidate_sessions(state: &AppState) -> Result<()> {
 
 fn cookie_info(state: &AppState) -> (&'static str, &'static str) {
     if state.config.public_url.starts_with("https://") {
-        ("__Host-lumenshot", "Path=/; Secure")
+        ("__Host-mangosnip", "Path=/; Secure")
     } else {
         // On loopback, cookies are shared across ports. Keep the cookie off
         // the desktop client's /callback endpoint.
-        ("lumenshot", "Path=/v1/")
+        ("mangosnip", "Path=/v1/")
     }
 }
 

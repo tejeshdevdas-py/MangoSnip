@@ -2,10 +2,11 @@
 name = "server"
 version.workspace = true
 edition.workspace = true
-default-run = "lumenshot-server"
+default-run = "mangosnip-server"
+build = "../assets/build.rs"
 
 [[bin]]
-name = "lumenshot-server"
+name = "mangosnip-server"
 path = "src/main.rs"
 
 [dependencies]
@@ -26,6 +27,9 @@ protocol.workspace = true
 argon2 = "0.5"
 url.workspace = true
 rpassword = "7"
+
+[target.'cfg(windows)'.build-dependencies]
+find-msvc-tools = "0.1.18"
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

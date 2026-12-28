@@ -97,6 +97,39 @@ async fn lost_reply_one_object() {
 }
 
 #[tokio::test]
+async fn upgrade_keeps_shared_links_and_the_original_database() {
+    let dir = tempdir().unwrap();
+    let config = Config::local(dir.path().into());
+    let service = app(open(config.clone()).await.unwrap());
+    let posted = created(request(&service, upload(Uuid::new_v4(), KEY, png())).await).await;
+    let id = posted["id"].as_str().unwrap();
+    let path = format!("/i/{id}.png");
+    let image = bytes(get(&service, &path).await).await;
+    drop(service);
+
+    // Simulate a data directory from before the rename, after a clean shutdown.
+    let current = dir.path().join("mangosnip.sqlite3");
+    let legacy = dir.path().join("lumenshot.sqlite3");
+    fs::rename(&current, &legacy).unwrap();
+    let upgraded = app(open(config.clone()).await.unwrap());
+    assert!(legacy.is_file() && !current.exists());
+    assert_eq!(
+        get(&upgraded, &format!("/s/{id}")).await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(bytes(get(&upgraded, &path).await).await, image);
+    drop(upgraded);
+
+    // A second database must not trigger cleanup against the wrong set of shares.
+    fs::write(&current, []).unwrap();
+    assert!(open(config).await.is_err());
+    assert_eq!(
+        fs::read(dir.path().join(format!("images/{id}.png"))).unwrap(),
+        image
+    );
+}
+
+#[tokio::test]
 async fn revoke_hides_page_and_bytes() {
     let dir = tempdir().unwrap();
     let service = app(open(Config::local(dir.path().into())).await.unwrap());
@@ -216,7 +249,7 @@ async fn older_backup_and_orphan_do_not_resurrect_a_revoked_share() {
     let survivor = live["id"].as_str().unwrap();
     let images = dir.path().join("images");
     let image = images.join(format!("{id}.png"));
-    let database = dir.path().join("lumenshot.sqlite3");
+    let database = dir.path().join("mangosnip.sqlite3");
     drop(service); // close the last connection to checkpoint the database
     let old_db = fs::read(&database).unwrap();
     let old_image = fs::read(&image).unwrap();
@@ -468,7 +501,7 @@ async fn guest_can_revoke_after_uploads_are_disabled_even_with_a_browser_cookie(
     let mut with_cookie = revoke(id, KEY);
     with_cookie
         .headers_mut()
-        .insert(header::COOKIE, "lumenshot=expired".parse().unwrap());
+        .insert(header::COOKIE, "mangosnip=expired".parse().unwrap());
     assert_eq!(
         request(&service, with_cookie).await.status(),
         StatusCode::NO_CONTENT

@@ -35,7 +35,7 @@ pub enum CaptureError {
 fn permission_advice() -> &'static str {
     #[cfg(target_os = "macos")]
     {
-        "Screen Recording permission denied. Grant access in System Settings, then relaunch LumenShot."
+        "Screen Recording permission denied. Grant access in System Settings, then relaunch MangoSnip."
     }
     #[cfg(windows)]
     {
@@ -46,7 +46,7 @@ fn permission_advice() -> &'static str {
         if is_wayland() {
             "The screenshot portal denied access. Check desktop permissions and allow the next capture request."
         } else {
-            "X11 denied access to the display. Start LumenShot from your active X11 session and retry."
+            "X11 denied access to the display. Start MangoSnip from your active X11 session and retry."
         }
     }
 }

@@ -1,4 +1,4 @@
-//! LumenShot. A single-instance, self-hosted screenshot service.
+//! MangoSnip. A single-instance, self-hosted screenshot service.
 pub mod auth;
 mod config;
 mod gallery;
@@ -19,6 +19,7 @@ use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::{
     fs, io,
+    path::Path,
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -120,6 +121,25 @@ impl AppState {
     }
 }
 
+fn open_database(dir: &Path) -> Result<Connection> {
+    let current = dir.join("mangosnip.sqlite3");
+    let legacy = dir.join("lumenshot.sqlite3");
+    if !legacy.try_exists()? {
+        return Ok(Connection::open(current)?);
+    }
+    // Choosing the wrong database would make cleanup delete the other one's images.
+    if current.try_exists()? {
+        return Err(ApiError::bad(
+            "Two screenshot databases found. Keep only the database matching the images in this data directory.",
+        ));
+    }
+    // Keep an existing database and its SQLite WAL together under their original names.
+    Ok(Connection::open_with_flags(
+        legacy,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+    )?)
+}
+
 pub async fn open(mut config: Config) -> Result<AppState> {
     config.validate()?;
     let data_dir = config.data_dir.clone();
@@ -128,7 +148,7 @@ pub async fn open(mut config: Config) -> Result<AppState> {
         #[cfg(unix)] { use std::os::unix::fs::DirBuilderExt; builder.mode(0o700); }
         builder.recursive(true).create(&data_dir)?;
         for dir in ["images","revoked"] {builder.create(data_dir.join(dir))?;}
-        let mut db=Connection::open(data_dir.join("lumenshot.sqlite3"))?;
+        let mut db=open_database(&data_dir)?;
         db.busy_timeout(Duration::from_secs(8))?;
         db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;")?;
         let tx=db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;

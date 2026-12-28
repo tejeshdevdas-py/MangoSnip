@@ -3864,6 +3864,7 @@ dependencies = [
  "base64 0.22.1",
  "client",
  "editor",
+ "find-msvc-tools",
  "image",
  "png 0.18.1",
  "protocol",

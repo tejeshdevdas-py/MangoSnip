@@ -177,7 +177,7 @@ fn tray(wake: Wake) -> Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
         menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     };
     let capture = MenuItem::new("Capture area", true, None);
-    let show = MenuItem::new("Open LumenShot", true, None);
+    let show = MenuItem::new("Open MangoSnip", true, None);
     let quit = MenuItem::new("Quit", true, None);
     let menu = Menu::new();
     menu.append_items(&[&capture, &show, &PredefinedMenuItem::separator(), &quit])?;
@@ -186,7 +186,7 @@ fn tray(wake: Wake) -> Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
         .resize_exact(32, 32, image::imageops::FilterType::Lanczos3)
         .into_rgba8();
     let tray = TrayIconBuilder::new()
-        .with_tooltip("LumenShot")
+        .with_tooltip("MangoSnip")
         .with_menu(Box::new(menu))
         .with_icon(Icon::from_rgba(icon.into_raw(), 32, 32)?)
         .build()?;
@@ -202,8 +202,8 @@ fn tray(wake: Wake) -> Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
     Ok(tray)
 }
 fn icon_image() -> image::DynamicImage {
-    image::load_from_memory(include_bytes!("../assets/lumenshot.ico"))
-        .expect("bundled LumenShot app icon")
+    image::load_from_memory(include_bytes!("../../assets/mangosnip.ico"))
+        .expect("bundled MangoSnip app icon")
 }
 
 pub fn icon() -> egui::IconData {

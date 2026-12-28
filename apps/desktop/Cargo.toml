@@ -2,10 +2,11 @@
 name = "desktop"
 version.workspace = true
 edition.workspace = true
-default-run = "lumenshot"
+default-run = "mangosnip"
+build = "../assets/build.rs"
 
 [[bin]]
-name = "lumenshot"
+name = "mangosnip"
 path = "src/main.rs"
 
 [dependencies]

@@ -189,7 +189,7 @@ function updateHeader() {
 }
 
 function login() {
-  document.title = 'Sign in · LumenShot';
+  document.title = 'Sign in · MangoSnip';
   document.body.className = 'welcome';
   main.classList.add('center');
   const username = field({required:true, name:'username', autocomplete:'username', maxLength:64});
@@ -214,7 +214,7 @@ function login() {
     location.replace('/gallery');
   }, [label('Username',username), passwordField], 'primary', false);
   const panel = el('section','panel',el('span','logo'),
-    el('h1','',authorization?'Connect your desktop':'Sign in to LumenShot'),
+    el('h1','',authorization?'Connect your desktop':'Sign in to MangoSnip'),
     el('p','',authorization?'Use your gallery account to connect the desktop app.':
       'View your screenshots and manage shared links.'),signIn);
   if (!authorization && policy.allow_guests) {
@@ -223,7 +223,7 @@ function login() {
   main.replaceChildren(panel);
 }
 function consent() {
-  document.title = 'Connect desktop · LumenShot';
+  document.title = 'Connect desktop · MangoSnip';
   document.body.className = 'welcome consent';
   main.classList.add('center');
   const request = Object.fromEntries(new URLSearchParams(location.search));
@@ -239,7 +239,7 @@ function consent() {
     location.replace(callback.href);
   }, [], 'primary', false);
   main.replaceChildren(el('section','panel',
-    el('span','emblem',icon('monitor')),el('h1','','Connect LumenShot desktop?'),
+    el('span','emblem',icon('monitor')),el('h1','','Connect MangoSnip desktop?'),
     el('p','details','The desktop app can share screenshots, view your gallery, edit captions and delete links as ' + account.username + '.'),
     el('p','alert','Continue only if you started sign-in on this computer.'),
     allow, anchor('Cancel','/gallery')));
@@ -250,7 +250,7 @@ const view = shot => '/s/' + shot.id;
 const title = shot => shot.caption || 'Screenshot ' + shot.id.slice(0,6);
 function download(shot) {
   const link = anchor('Download',raw(shot),'button','download');
-  link.download = 'lumenshot-' + shot.id + '.png';
+  link.download = 'mangosnip-' + shot.id + '.png';
   return link;
 }
 function meta(shot) {
@@ -506,7 +506,7 @@ async function loadPage() {
 }
 
 async function gallery() {
-  document.title = 'Screenshots · LumenShot';
+  document.title = 'Screenshots · MangoSnip';
   document.body.className = 'library';
   const display = el('div','segments');
   function layout(name) {
@@ -549,7 +549,7 @@ async function gallery() {
 async function publicView() {
   document.body.className = 'public';
   const shot = await api('shares/'+linkId);
-  document.title = title(shot)+' · LumenShot';
+  document.title = title(shot)+' · MangoSnip';
   const img = el('img','');
   img.alt = title(shot);
   img.src = raw(shot);
@@ -582,6 +582,6 @@ async function start() {
 }
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 start().catch(e => {
-  main.replaceChildren(el('h1','','Unable to open LumenShot'),note(e.message),
+  main.replaceChildren(el('h1','','Unable to open MangoSnip'),note(e.message),
     anchor('Return to gallery','/gallery'));
 });

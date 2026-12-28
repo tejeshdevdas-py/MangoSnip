@@ -8,7 +8,7 @@
 	}
 }
 
-https://{$LUMENSHOT_DOMAIN} {
+https://{$MANGOSNIP_DOMAIN} {
 	# The HTTP upstream preserves Host. Only trust the direct TCP peer's IP.
 	reverse_proxy server:8787 {
 		header_up X-Forwarded-For {remote_host}

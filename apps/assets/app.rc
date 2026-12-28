@@ -1,0 +1,32 @@
+1 ICON "mangosnip.ico"
+
+#ifdef SERVER
+#define DESCRIPTION "MangoSnip Server"
+#define EXECUTABLE "MangoSnip-Server.exe"
+#else
+#define DESCRIPTION "MangoSnip"
+#define EXECUTABLE "MangoSnip.exe"
+#endif
+
+1 VERSIONINFO
+ FILEVERSION VERSION_NUMBERS
+ PRODUCTVERSION VERSION_NUMBERS
+ FILEOS 0x40004
+ FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", DESCRIPTION
+            VALUE "FileVersion", VERSION_TEXT
+            VALUE "OriginalFilename", EXECUTABLE
+            VALUE "ProductName", "MangoSnip"
+            VALUE "ProductVersion", VERSION_TEXT
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

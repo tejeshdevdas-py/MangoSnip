@@ -123,7 +123,7 @@ fn spool(
 ) -> Result<PrintOutcome, PrintError> {
     let doc = DOCINFOW {
         cbSize: size_of::<DOCINFOW>() as i32,
-        lpszDocName: w!("LumenShot"),
+        lpszDocName: w!("MangoSnip"),
         ..Default::default()
     };
     // SAFETY: Dialog keeps the printer DC alive. The 4-byte aligned rows match

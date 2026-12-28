@@ -9,7 +9,7 @@ use ashpd::{
 use std::{io::Seek, time::Duration};
 use tokio::time::timeout;
 
-const TITLE: &str = "LumenShot";
+const TITLE: &str = "MangoSnip";
 
 async fn prepare() -> ashpd::Result<(PrintProxy<'static>, PreparePrint)> {
     let proxy = PrintProxy::new().await?;

@@ -1,4 +1,4 @@
-# Lightshot in Rust — implementation plan
+# MangoSnip implementation plan
 
 > **For agentic workers** — Use `superpowers:subagent-driven-development` or `superpowers:executing-plans` to implement this plan task by task. Mark a checkbox only after verifying its result.
 
@@ -8,7 +8,7 @@
 
 **Proposed stack** — Rust 2024, Cargo workspace, winit and egui for the desktop, tiny-skia and cosmic-text for rendering, image for encoding, Axum and Tokio for HTTP, SQLite and a private file volume for storage.
 
-**Spec** — The [parity checklist](../specs/2026-12-28-lightshot-parity.md) defines the 14 acceptance scenarios, shortcuts, platform matrix and intentional differences. This is a new application. The starting folder has no existing code or Git repository.
+**Spec** — The [parity checklist](../specs/2026-12-28-mangosnip-parity.md) defines the 14 acceptance scenarios, shortcuts, platform matrix and intentional differences. This is a new application. The starting folder has no existing code or Git repository.
 
 ## Global constraints
 
@@ -72,7 +72,7 @@ For each numbered task, add the named test first and run its command to see the 
 
 - [ ] Create `crates/platform/tests/session.rs`. Assert `denied_then_retry` reaches idle, ignores a late result and accepts the next request. Assert `shortcut_taken` keeps menu capture available. Run `cargo test -p platform --test session`.
 - [ ] In `src/lib.rs` define `Capture::start(&mut self, id: u64) -> Result<(), CaptureError>`. Deliver `Captured(u64, Result<FrameSet, CaptureError>)` to the UI thread. Accept one active request. Close menus before acquiring pixels and show overlays only after all requested frames arrive.
-- [ ] Implement `src/windows.rs`, `macos.rs`, `x11.rs` and `wayland.rs` using the [native test matrix](../specs/2026-12-28-lightshot-parity.md#native-test-matrix). Use `windows`, `objc2-screen-capture-kit`, `x11rb` and `ashpd` respectively. Convert platform pixel layouts explicitly. On macOS map display points to frame pixels per screen. On Wayland honor the returned URI, size and cancellation.
+- [ ] Implement `src/windows.rs`, `macos.rs`, `x11.rs` and `wayland.rs` using the [native test matrix](../specs/2026-12-28-mangosnip-parity.md#native-test-matrix). Use `windows`, `objc2-screen-capture-kit`, `x11rb` and `ashpd` respectively. Convert platform pixel layouts explicitly. On macOS map display points to frame pixels per screen. On Wayland honor the returned URI, size and cancellation.
 - [ ] In `apps/desktop/src/main.rs` and `shell.rs`, wire a single instance, global hotkey, tray or menu bar and `--capture`. Use the platform-approved binding. Test permission denial, conflicting bindings, display removal and a second invocation on real machines. Verify the launcher and import path with missing portals. Commit the working capture paths.
 
 ### 3. Finish the first demo · C1–C4, E2

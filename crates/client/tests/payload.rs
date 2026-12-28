@@ -165,7 +165,7 @@ async fn browser_login_requires_state_and_exchanges_the_matching_verifier() {
     assert_eq!(url.origin().ascii_serialization(), origin);
     assert_eq!(url.path(), "/authorize");
     let query: HashMap<_, _> = url.query_pairs().collect();
-    assert_eq!(query["client_id"], "lumenshot-desktop");
+    assert_eq!(query["client_id"], "mangosnip-desktop");
     assert_eq!(query["state"].len(), 43);
     assert_eq!(query["code_challenge_method"], "S256");
     assert!(!query.contains_key("code_verifier"));

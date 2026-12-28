@@ -1,6 +1,6 @@
-# Lightshot desktop parity and release tests
+# MangoSnip desktop parity and release tests
 
-**Release 1** brings the desktop capture workflow to Windows, macOS and native Linux, with a Rust service the operator can host on their own domain. The [implementation plan](../plans/2026-12-28-lightshot-rust.md) gives the build order.
+**Release 1** brings the desktop capture workflow to Windows, macOS and native Linux, with a Rust service the operator can host on their own domain. The [implementation plan](../plans/2026-12-28-mangosnip-rust.md) gives the build order.
 
 The target combines the Windows and Mac desktop features. The official download page describes running Lightshot through Wine on Linux, so Linux needs a native adaptation. Browser editing is in scope. Browser extensions, the Lightshot brand, and interoperability with existing prnt.sc accounts and links are outside this desktop release. [Lightshot downloads](https://app.prntscr.com/en/download.html) · [Mac feature list and release history](https://apps.apple.com/us/app/lightshot-screenshot/id526298438?mt=12)
 

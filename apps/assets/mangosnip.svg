@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 128 128">
+  <title>MangoSnip</title>
+  <defs>
+    <linearGradient id="tile" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#ffb82e"/>
+      <stop offset=".54" stop-color="#ff6810"/>
+      <stop offset="1" stop-color="#f4351a"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".25" y2="1">
+      <stop stop-color="white" stop-opacity=".6"/>
+      <stop offset=".55" stop-color="white" stop-opacity="0"/>
+      <stop offset="1" stop-color="#b43702" stop-opacity=".25"/>
+    </linearGradient>
+    <radialGradient id="mango" cx=".23" cy=".29" r=".87">
+      <stop stop-color="#ffec28"/>
+      <stop offset=".52" stop-color="#ffcb13"/>
+      <stop offset="1" stop-color="#ff900d"/>
+    </radialGradient>
+    <linearGradient id="leaf" x1=".96" y1=".9" x2=".1" y2=".17">
+      <stop stop-color="#007943"/><stop offset=".45" stop-color="#14b444"/><stop offset="1" stop-color="#b1fc58"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tile)" stroke="url(#rim)" stroke-width="2" d="M47 1H81C114 1 127 14 127 47V81C127 114 114 127 81 127H47C14 127 1 114 1 81V47C1 14 14 1 47 1Z"/>
+  <path d="M20 42V32Q20 20 32 20H39 M89 20H96Q108 20 108 32V42 M108 86V96Q108 108 96 108H89 M39 108H32Q20 108 20 96V86"
+    stroke="#fff" stroke-linecap="round" stroke-width="7.5" fill="none"/>
+  <g>
+    <path d="M72 42C61 39 51 45 47 57C44 66 40 73 34 78C30 81 33 87 40 91C52 99 72 98 84 88C96 78 101 59 92 49C86 42 79 40 72 42Z"
+      fill="url(#mango)" stroke="#fff" stroke-width="4"/>
+    <path fill="none" stroke="#fffbbe" stroke-width="5.2" stroke-linecap="round" d="M55 62Q59 50 68 50"/>
+    <path fill="url(#leaf)" d="M74 35C73 22 62 16 48 18C51 31 61 38 74 35Z"/>
+    <path fill="#007438" opacity=".42" d="M74 35C65 34 59 29 55 24C63 29 68 28 74 35Z"/>
+  </g>
+</svg>

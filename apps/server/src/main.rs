@@ -2,18 +2,18 @@ use server::{Config, auth, store};
 use std::{env, io::BufRead, net::SocketAddr, time::Duration};
 use tokio::net::TcpListener;
 
-const HELP: &str = "LumenShot server
+const HELP: &str = "MangoSnip server
 
-  lumenshot-server [serve]                   Run on http://127.0.0.1:8787 by default
-  lumenshot-server create-user USER          Prompt for a new account password
-  lumenshot-server reset-password USER       Change a password and revoke sessions
-  lumenshot-server reports                   Show open reports
-  lumenshot-server takedown ID               Revoke a screenshot
-  lumenshot-server cleanup                   Remove expired and orphaned records
-  lumenshot-server invalidate-sessions       Sign out all devices after a restore
+  mangosnip-server [serve]                   Run on http://127.0.0.1:8787 by default
+  mangosnip-server create-user USER          Prompt for a new account password
+  mangosnip-server reset-password USER       Change a password and revoke sessions
+  mangosnip-server reports                   Show open reports
+  mangosnip-server takedown ID               Revoke a screenshot
+  mangosnip-server cleanup                   Remove expired and orphaned records
+  mangosnip-server invalidate-sessions       Sign out all devices after a restore
 
 Use --password-stdin after USER to read a single line from a pipe.
-Set LUMENSHOT_DATA_DIR for all commands to use the same persistent folder.
+Set MANGOSNIP_DATA_DIR for all commands to use the same persistent folder.
 See docs/operations.md for public URL, quotas and TLS settings.";
 
 #[tokio::main]
@@ -21,7 +21,7 @@ async fn main() -> std::process::ExitCode {
     match run().await {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("LumenShot server failed. {e}");
+            eprintln!("MangoSnip server failed. {e}");
             std::process::ExitCode::FAILURE
         }
     }
@@ -60,7 +60,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             });
             println!(
-                "LumenShot is listening on {}. Open {}/gallery",
+                "MangoSnip is listening on {}. Open {}/gallery",
                 socket.local_addr()?,
                 s.config.public_url
             );

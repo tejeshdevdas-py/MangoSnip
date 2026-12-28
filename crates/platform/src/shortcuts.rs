@@ -53,7 +53,7 @@ async fn listen(
         let initial = match trigger(saved.shortcuts()) {
             Ok(name) => Ok(name),
             Err(_) => {
-                let shortcut = NewShortcut::new(CAPTURE, "Take a screenshot with LumenShot")
+                let shortcut = NewShortcut::new(CAPTURE, "Take a screenshot with MangoSnip")
                     .preferred_trigger("Print");
                 let response = portal.bind_shortcuts(&session, &[shortcut], None).await?.response()?;
                 trigger(response.shortcuts())

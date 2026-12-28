@@ -141,7 +141,7 @@ pub(super) fn print(crop: &RenderedCrop) -> Result<PrintOutcome, PrintError> {
         }
         (api.gtk_print_operation_set_n_pages)(op, 1);
         (api.gtk_print_operation_set_unit)(op, GTK_UNIT_POINTS);
-        (api.gtk_print_operation_set_job_name)(op, c"LumenShot".as_ptr());
+        (api.gtk_print_operation_set_job_name)(op, c"MangoSnip".as_ptr());
         let mut job = Job {
             gtk: api,
             image,
