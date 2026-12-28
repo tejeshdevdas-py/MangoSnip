@@ -14,6 +14,7 @@ pub enum Request {
     QuickSave,
     SaveAs,
     Print,
+    Share,
     Cancel,
 }
 struct View {
@@ -116,6 +117,27 @@ impl Overlay {
             self.doc.edits(),
         ))
     }
+    pub fn dimensions(&self) -> Result<[u32; 2], editor::CropError> {
+        let area = self.selection.area().ok_or(editor::CropError::Empty)?;
+        Ok(plan_crop(&self.frames, area)?.size())
+    }
+
+    // Keep the frozen selection visible without forwarding modal events to
+    // the raw input handler. In particular, retries render the same edits.
+    pub fn backdrop(&mut self, ctx: &egui::Context) {
+        let screen = ctx.viewport_rect();
+        if screen.width() >= 1. && screen.height() >= 1. {
+            let painter = ctx
+                .layer_painter(egui::LayerId::background())
+                .with_clip_rect(screen);
+            self.draw(
+                ctx,
+                &View::new(screen, self.frames.bounds()),
+                &painter,
+                None,
+            );
+        }
+    }
     fn dragging(&self) -> bool {
         self.selection.dragging() || !self.tools.points.is_empty()
     }
@@ -125,6 +147,7 @@ impl Overlay {
             Command::Save => return Some(Request::SaveAs),
             Command::Close => return Some(Request::Cancel),
             Command::Print => return Some(Request::Print),
+            Command::Share => return Some(Request::Share),
             Command::Undo => {
                 self.doc.undo();
                 self.preview = None;
@@ -355,6 +378,7 @@ impl Overlay {
                         Key::S if ctrl && ready && modifiers.shift => return Some(Request::SaveAs),
                         Key::S if ctrl && ready => Input::Save,
                         Key::P if ctrl && ready => return Some(Request::Print),
+                        Key::D if ctrl && ready && !repeat => return Some(Request::Share),
                         Key::A if ctrl && !repeat => Input::Toggle(if modifiers.shift {
                             self.frames.bounds()
                         } else {

@@ -29,6 +29,7 @@ pub enum Command {
     Copy,
     Save,
     Print,
+    Share,
     Close,
 }
 use Command::*;
@@ -45,7 +46,7 @@ const TOOLS: [Command; 11] = [
     Color,
     Width,
 ];
-const OUTPUT: [Command; 6] = [Undo, Redo, Print, Save, Copy, Close];
+const OUTPUT: [Command; 7] = [Undo, Redo, Print, Share, Save, Copy, Close];
 const PADDING: f32 = 5.;
 
 /// Hit testing uses the exact rectangles painted for this frame.
@@ -190,7 +191,7 @@ impl Tools {
     ) -> Toolbars {
         let size = 32.0_f32
             .min((screen.height() - 20.) / 11.)
-            .min((screen.width() - 20.) / 6.)
+            .min((screen.width() - 20.) / OUTPUT.len() as f32)
             .max(17.);
         let v = vec2(size, size * TOOLS.len() as f32) + Vec2::splat(PADDING * 2.);
         let h = vec2(size * OUTPUT.len() as f32, size) + Vec2::splat(PADDING * 2.);
@@ -274,6 +275,8 @@ impl Tools {
                 Copy => "Copy",
                 Save => "Save as",
                 Print => "Print",
+                Share if cfg!(target_os = "macos") => "Share link (Cmd+D)",
+                Share => "Share link (Ctrl+D)",
                 Close => "Cancel",
             };
             let s = vec2(text.len() as f32 * 7. + 14., 24.);
@@ -370,6 +373,11 @@ impl Tools {
                 rect(-8., -3., 16., 7.);
                 rect(-5., 3., 10., 5.);
                 rect(-5., -8., 10., 5.);
+            }
+            Share => {
+                path(&[(-7., 2.), (-7., 7.), (7., 7.), (7., 2.)]);
+                path(&[(0., 3.), (0., -8.)]);
+                path(&[(-4., -4.), (0., -8.), (4., -4.)]);
             }
             Close => {
                 path(&[(-6., -6.), (6., 6.)]);

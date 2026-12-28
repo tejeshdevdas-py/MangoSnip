@@ -155,6 +155,8 @@ fn capture_drag_cancel() {
                     worker,
                     session: Session::default(),
                     settings: Settings::default(),
+                    account: Default::default(),
+                    share: None,
                     dir,
                     overlay: None,
                     info: None,

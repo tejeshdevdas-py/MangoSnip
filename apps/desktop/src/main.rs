@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod account;
 #[cfg(all(test, windows))]
 mod live;
 mod output;
@@ -7,6 +8,7 @@ mod overlay;
 #[cfg(test)]
 mod recovery;
 mod settings;
+mod share;
 mod shell;
 mod tools;
 mod ui;
@@ -71,6 +73,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 worker,
                 session: Session::default(),
                 settings: Settings::read(&dir),
+                account: Default::default(),
+                share: None,
                 dir,
                 overlay: None,
                 info: None,
@@ -94,6 +98,8 @@ struct Desktop {
     worker: Capture,
     session: Session,
     settings: Settings,
+    account: account::Account,
+    share: Option<share::Panel>,
     dir: PathBuf,
     overlay: Option<Overlay>,
     info: Option<String>,
@@ -219,6 +225,7 @@ impl Desktop {
         }
     }
     fn restore(&mut self, ctx: &egui::Context, visible: bool) {
+        self.share = None;
         self.overlay = None;
         self.queued = None;
         self.output = None;
@@ -292,12 +299,27 @@ impl Desktop {
                 };
                 Ok(Some(format!("Saved {}", path.display())))
             }
-            Request::Cancel => Ok(None),
+            Request::Cancel | Request::Share => Ok(None),
         }
     }
     fn complete(&mut self, ctx: &egui::Context, request: Request) {
         if request == Request::Cancel {
             self.restore(ctx, !self.shell.has_tray());
+            return;
+        }
+        if request == Request::Share {
+            let Some(overlay) = &mut self.overlay else {
+                return;
+            };
+            match self
+                .account
+                .client(&self.settings)
+                .and_then(|client| share::Panel::new(client, overlay))
+            {
+                Ok(panel) => self.share = Some(panel),
+                Err(error) => overlay.error = Some(error),
+            }
+            ctx.request_repaint();
             return;
         }
         let result = self
@@ -331,6 +353,7 @@ impl Desktop {
 }
 impl eframe::App for Desktop {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.account.poll(ctx);
         if self.first {
             self.first = false;
             ctx.request_repaint();
@@ -359,6 +382,13 @@ impl eframe::App for Desktop {
         }
         if ctx.input(|i| i.viewport().close_requested()) && self.overlay.is_some() {
             ctx.send_viewport_cmd(V::CancelClose);
+            if let Some(panel) = &mut self.share {
+                if panel.cancel().is_some() {
+                    self.share = None;
+                }
+                ctx.request_repaint();
+                return;
+            }
             self.restore(ctx, !self.shell.has_tray());
             return;
         }
@@ -382,6 +412,17 @@ impl eframe::App for Desktop {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx();
         if let Some(overlay) = &mut self.overlay {
+            if let Some(panel) = &mut self.share {
+                if let Some(outcome) = panel.show(ctx, overlay) {
+                    self.share = None;
+                    if let share::Outcome::Published(link) = outcome {
+                        self.account.published(link, &self.settings);
+                        self.restore(ctx, true);
+                    }
+                    ctx.request_repaint();
+                }
+                return;
+            }
             if let Some(request) = overlay.show(ctx) {
                 let request = if request == Request::QuickSave && self.settings.folder().is_none() {
                     Request::SaveAs

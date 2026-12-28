@@ -23,8 +23,12 @@ pub struct Settings {
     pub binding: Binding,
     pub directory: Option<PathBuf>,
     pub format: crate::output::Format,
+    pub server: Option<String>,
 }
 impl Settings {
+    pub fn origin(&self) -> &str {
+        self.server.as_deref().unwrap_or(client::DEFAULT_ORIGIN)
+    }
     pub fn read(dir: &Path) -> Self {
         std::fs::read(dir.join("settings.json"))
             .ok()

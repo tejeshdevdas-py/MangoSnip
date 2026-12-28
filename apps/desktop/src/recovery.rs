@@ -12,6 +12,8 @@ fn recover(action: Request, result: Result<Option<String>, String>) {
         worker: Capture::new(|_| panic!("unexpected capture")),
         session: Session::default(),
         settings: Settings::default(),
+        account: Default::default(),
+        share: None,
         dir: dir.path().to_owned(),
         overlay: None,
         info: None,

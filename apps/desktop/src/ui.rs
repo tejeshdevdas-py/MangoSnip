@@ -28,6 +28,12 @@ impl Desktop {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().inner_margin(24).fill(DARK))
             .show(root, |ui| {
+                if self.account.visible {
+                    if self.account.show(ui, &mut self.settings) {
+                        self.store();
+                    }
+                    return;
+                }
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(31., 31.), egui::Sense::hover());
                     let p = ui.painter();
@@ -50,7 +56,13 @@ impl Desktop {
                     ui.add_space(6.);
                     ui.label(Text::new("LumenShot").size(23.).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(Text::new("LOCAL").monospace().size(11.).color(MINT));
+                        if ui
+                            .button(Text::new("Sharing").color(MINT))
+                            .on_hover_text("Server, account and gallery")
+                            .clicked()
+                        {
+                            self.account.open(&self.settings);
+                        }
                     });
                 });
                 ui.add_space(10.);
