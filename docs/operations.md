@@ -1,10 +1,12 @@
-# Running the LumenShot sharing service
+# Run the LumenShot sharing service
 
-The server runs on one host. It embeds the browser gallery, stores account and screenshot records in SQLite, and keeps PNG files in a private directory. The desktop editor still works when the service is offline.
+The server runs on one host. It includes the browser gallery, stores accounts and screenshot records in SQLite, and saves PNGs in a private directory. The desktop editor works offline.
 
-## Try it on Windows
+Links are unlisted. Anyone with a link can read the caption and download the image. Keep links out of logs, tickets and analytics. Deletion blocks new requests. Recipients can keep existing copies.
 
-Run these commands from the directory containing both executables. Use a private, persistent data directory. Keep the same environment for administration and serving.
+## Start on Windows
+
+Open PowerShell in the folder with both executables. Use a private, persistent data directory and the same environment for all server commands.
 
 ```powershell
 $env:LUMENSHOT_DATA_DIR = Join-Path $env:LOCALAPPDATA 'LumenShot\Server'
@@ -12,19 +14,26 @@ $env:LUMENSHOT_DATA_DIR = Join-Path $env:LOCALAPPDATA 'LumenShot\Server'
 .\LumenShot-Server.exe serve
 ```
 
-Enter a unique password when prompted. Usernames are case-insensitive, 1–64 ASCII letters, numbers, periods, underscores or hyphens. Passwords must contain at least 15 characters and fit within 1,024 UTF-8 bytes. The operator creates accounts. There is no public registration or email recovery.
+Enter and confirm a unique password of at least 15 characters and at most 1,024 UTF-8 bytes. Usernames are case-insensitive. Use 1 to 64 ASCII letters, digits, periods, underscores or hyphens.
 
-1. Open [the local gallery](http://127.0.0.1:8787/gallery). Sign in and choose **Share PNG**. Review the image and destination, then choose **Create link**. Another browser profile on this computer can view the link without signing in.
-2. Launch LumenShot and open **Sharing**. Keep the local address or enter the HTTPS address of your own server and choose **Apply**. Choose **Sign in with browser**, sign in if prompted and approve **Connect desktop** only for your own request.
-3. Capture an area or open an image. Make a selection, press Ctrl+D or Command+D and confirm the upload. The desktop sends a flattened PNG of the selected area with the committed marks. If the connection drops, retry from the same dialog to recover the same link. Cancellation may happen after a commit. Recover the link and revoke it if needed.
-4. Open **My links** on the desktop or refresh the browser gallery. Use the three-dot menu to edit a caption, download the file, copy its link, or delete it. Captions are visible to recipients. Search matches captions across pages. Check a deleted link in a fresh tab. It should show **Screenshot unavailable**.
-5. Press Ctrl+C in the server terminal to stop it. Restart from the same directory with the same environment to retain your data.
+Operators create accounts and reset passwords. LumenShot has no public registration or email recovery.
 
-Local links work only on this computer. Use a dedicated hostname with HTTPS for sharing between computers. A link is unlisted and everyone who has it can access the image. Keep the URL out of access logs, tickets and analytics. Deletion blocks new requests. A recipient can retain a copy they already received.
+### Test sharing and deletion
+
+Local links work only on this computer. Other devices need a [dedicated HTTPS hostname](#publish-on-a-dedicated-https-hostname).
+
+1. Sign in to [the local gallery](http://127.0.0.1:8787/gallery). Choose **Share PNG**, select a file and check the preview and destination. Choose **Create link**. Verify that another browser profile can open the link without signing in.
+2. Open **Sharing** in LumenShot. Keep the local address. To change it, enter your server's HTTPS address and choose **Apply**. Choose **Sign in with browser** and sign in if prompted. Approve **Connect desktop** only for your own request.
+3. Capture an area or open an image. Make a selection, press Ctrl+D or Command+D and choose **Upload and get link**. The app sends a flattened PNG of the selection with your committed annotations.
+4. Open **My links** on the desktop or refresh the browser gallery. The gallery's three-dot menu lets you edit captions, download images, copy links and delete screenshots. Caption search covers all pages.
+5. Delete a screenshot. Open its link in a new tab and check for **Screenshot unavailable**.
+6. Press Ctrl+C in the server terminal to stop it. Restart in the same directory with the same environment to retain your data.
+
+If the connection drops, choose **Retry upload** in the same dialog to recover the same link. The server may save the image before you cancel. Recover the link and revoke it if needed.
 
 ## Run the Linux x64 binary
 
-The supplied Linux archive was cross-compiled for x86-64 GNU/Linux with a glibc 2.31 target. Use an unprivileged user on a recent glibc distribution. These commands start a local service in a directory you control. The executable contains the gallery assets.
+The archive targets x86-64 GNU/Linux and glibc 2.31. Run these commands as an unprivileged user in a directory you control on a recent glibc distribution.
 
 ```sh
 tar -xzf LumenShot-Server-linux-x64.tar.gz
@@ -33,11 +42,11 @@ export LUMENSHOT_DATA_DIR="$PWD/data"
 ./lumenshot-server serve
 ```
 
-The Linux binary has not been run on a Linux host here. Verify the local workflow before configuring a public proxy.
+This cross-compiled binary is untested on Linux. [Test sharing and deletion](#test-sharing-and-deletion) locally before configuring a public proxy.
 
 ## Run from source
 
-From the repository root with stable Rust, a system C compiler and a linker, run the following commands. The server bundles SQLite. It has no desktop or Node.js runtime dependency.
+Use stable Rust, a system C compiler and a linker. Run these commands from the repository root. The server bundles SQLite and runs without Node.js or the desktop app.
 
 ```sh
 cargo build --locked --release -p server
@@ -48,7 +57,7 @@ export LUMENSHOT_DATA_DIR="$PWD/data"
 
 ## Publish on a dedicated HTTPS hostname
 
-Use a host with Docker Compose, a DNS record pointing to it, and TCP ports 80 and 443 available to Caddy. Substitute your own hostname for the example. The example stack mounts persistent volumes and exposes only Caddy. The Rust service listens on an internal network. Guest uploads are off by default.
+Point a DNS record at your Docker Compose host. Reserve TCP ports 80 and 443 for Caddy. Replace `shots.example.org` with your hostname.
 
 ```sh
 export LUMENSHOT_DOMAIN=shots.example.org
@@ -58,39 +67,67 @@ docker compose -f deploy/compose.yaml exec server lumenshot-server create-user a
 curl -fsS "https://$LUMENSHOT_DOMAIN/healthz"
 ```
 
-Check that the health response is `{"status":"ok"}`. Open the gallery on that hostname, set the same origin in the desktop app and repeat the upload and deletion checks from a second device. The gallery and API are served at the origin root. Keep the hostname stable. Previously shared links use it. Store the configuration in the service manager or a private environment file for subsequent starts.
+Compose exposes only Caddy. The Rust server uses an internal network. Compose disables guest uploads by default.
 
-The stack uses `lumenshot_data` at `/data` for the application and separate Caddy volumes for certificates and configuration. Back up these volumes separately. The application runs with numeric UID and GID 10001. Give these IDs read and write access to restored data. For upgrades, take a stopped backup, rebuild from a reviewed revision and repeat the checks. Keep the volumes when stopping the stack.
+1. Check that `/healthz` returns `{"status":"ok"}`.
+2. Open `/gallery` on your hostname. Set the same HTTPS origin in the desktop app. Serve the gallery and API at the origin root.
+3. Repeat the upload and deletion checks from a second device.
 
-For your own proxy, terminate TLS, route all paths to the Rust server, preserve the original Host and disable caching. Keep the backend port accessible only to your proxy. Set `LUMENSHOT_TRUST_PROXY=true` only if the proxy overwrites `X-Forwarded-For` with exactly one client IP, as in [the Caddyfile](../deploy/Caddyfile). Filter request paths, query strings, cookies, authorization headers and request bodies from logs. Apply connection, request and bandwidth limits at the edge. Restrict operator access. Use a private local filesystem with enough free space and a dedicated data directory. A missing mount can look like an empty installation.
+Keep the hostname stable for existing links. Save settings in your service manager or a private environment file for subsequent starts.
+
+### Storage and upgrades
+
+Use a dedicated directory on a private local filesystem with enough free space. Restrict operator access. Check mounts before startup. A missing mount can look like an empty installation.
+
+Compose mounts `lumenshot_data` at `/data`. Back up Caddy's certificate and configuration volumes separately. Grant UID and GID 10001 read and write access to restored data.
+
+Keep volumes when stopping the stack. For upgrades, [back up the stopped service](#backup-and-recovery), rebuild from a reviewed revision and repeat the checks.
+
+### Use your own proxy
+
+- Terminate TLS, forward all paths to the Rust server, preserve the original `Host` header and disable caching. Restrict backend access to the proxy.
+- Set `LUMENSHOT_TRUST_PROXY=true` only if the proxy overwrites `X-Forwarded-For` with exactly one client IP, as in the [Caddyfile](../deploy/Caddyfile).
+- Exclude paths, query strings, cookies, authorization headers and request bodies from logs. Limit connections, requests and bandwidth at the proxy.
 
 ## Configuration
 
-Set these variables for every command, including maintenance. Exporting a variable in a terminal applies to processes started from that terminal.
+Use the same settings for every command, including maintenance. Processes inherit variables exported in their terminal.
 
-| Variable | Default for the standalone executable | Purpose |
+**Shortening retention can permanently delete older uploads on the next command.** This includes switching from unlimited retention to a time limit.
+
+| Variable | Standalone default | Purpose |
 | --- | --- | --- |
-| `LUMENSHOT_BIND` | `127.0.0.1:8787` | IP and port. The service speaks HTTP to the local client or proxy. |
-| `LUMENSHOT_PUBLIC_URL` | HTTP on the bind address | HTTPS origin, or loopback HTTP for local use. No path, query or credentials. |
-| `LUMENSHOT_DATA_DIR` | `data` in the working directory | Dedicated persistent directory outside any public file tree. |
-| `LUMENSHOT_ALLOW_GUESTS` | `true` for local HTTP, otherwise `false` | Allow account-free uploads. Existing guest links can still be revoked when disabled. |
-| `LUMENSHOT_TRUST_PROXY` | `false` | Use a single proxy-supplied IP for request limits over HTTPS. |
-| `LUMENSHOT_MAX_BYTES` | 20,971,520 | Maximum encoded PNG bytes, incoming and re-encoded. Range 1 to 134,217,728. |
-| `LUMENSHOT_MAX_PIXELS` | 40,000,000 | Maximum width × height. Range 1 to 100,000,000. |
-| `LUMENSHOT_MAX_STORAGE` | 5,368,709,120 | Total bytes of stored PNGs. Reserve separate space for SQLite, reports, the revocation journal and backups. |
-| `LUMENSHOT_RETENTION_SECS` | 0 | Maximum image age in seconds. Zero keeps images until revoked. Maximum 315,576,000. Reducing this can permanently delete older uploads during the next command. |
-| `LUMENSHOT_SESSION_SECS` | 604,800 | Lifetime of new sessions in seconds, 1 to 31,557,600. |
-| `LUMENSHOT_MUTATIONS_PER_MINUTE` | 60 | Positive write budget per IP. Sign-in has a separate budget capped at 12 and reads at 900 per minute. Budgets reset on service restart. |
+| `LUMENSHOT_BIND` | `127.0.0.1:8787` | HTTP listening address and port |
+| `LUMENSHOT_PUBLIC_URL` | HTTP on the bind address | HTTPS origin or loopback HTTP without a path, query, fragment or credentials |
+| `LUMENSHOT_DATA_DIR` | `data` in the working directory | Dedicated persistent directory outside any public file tree |
+| `LUMENSHOT_ALLOW_GUESTS` | `true` for loopback HTTP, otherwise `false` | Allow uploads without an account. Guests can still revoke links after you disable uploads. |
+| `LUMENSHOT_TRUST_PROXY` | `false` | Use one proxy-supplied IP for rate limits over HTTPS. |
+| `LUMENSHOT_MAX_BYTES` | 20,971,520 | PNG size limit before and after re-encoding, 1 to 134,217,728 bytes |
+| `LUMENSHOT_MAX_PIXELS` | 40,000,000 | Maximum width × height, 1 to 100,000,000 pixels |
+| `LUMENSHOT_MAX_STORAGE` | 5,368,709,120 | Total PNG storage in bytes. Reserve extra space for SQLite, reports, revocation markers and backups. |
+| `LUMENSHOT_RETENTION_SECS` | 0 | Maximum image age in seconds, up to 315,576,000. Zero keeps images until revocation. |
+| `LUMENSHOT_SESSION_SECS` | 604,800 | New session lifetime, 1 to 31,557,600 seconds |
+| `LUMENSHOT_MUTATIONS_PER_MINUTE` | 60 | Positive write limit per IP per minute. Sign-in attempts have a separate limit of 12 or the write limit, whichever is lower. Each IP can make 900 reads per minute. Restarting resets the counters. |
 
 ## Sessions and guest links
 
-Browser sessions use HttpOnly, SameSite cookies and a per-session CSRF header for authenticated changes. HTTPS adds the Secure flag. Local HTTP is intended for a trusted development machine. Desktop sign-in opens the browser for consent and exchanges a one-time code with PKCE through a loopback callback. Desktop credentials stay in memory. Desktop and browser sign-out are independent. Resetting the password revokes all sessions for that account. The implementation uses local accounts only and has no refresh tokens. For background, see [native app sign-in](https://www.rfc-editor.org/rfc/rfc8252) and [CSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+Use local HTTP only on a trusted development computer. Browser cookies use `HttpOnly` and `SameSite=Strict`. HTTPS adds `Secure`. Authenticated browser changes require a per-session CSRF header.
 
-Guest uploads have a separate deletion key. The key stays in the desktop session or the originating browser tab. It is absent from the shared URL. Use **Revoke** before quitting or switching servers, or **Delete** in the originating browser tab before closing it. Lost guest credentials require help from the operator. Sign in before uploading to keep a manageable history. Local saves and previous guest uploads never enter the account gallery.
+The desktop app requests consent in the browser, receives a one-time code through a loopback callback and exchanges it using PKCE. Desktop credentials stay in memory. Desktop and browser sign-out are independent. Password resets revoke all sessions for that account. LumenShot uses local accounts and issues no refresh tokens.
+
+See [native app sign-in](https://www.rfc-editor.org/rfc/rfc8252) and [CSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+
+Each guest link has a deletion key separate from the URL. Only the desktop session or original browser tab keeps it.
+
+- On the desktop, open **Sharing** and choose **Revoke** before quitting or switching servers.
+- In the browser, choose **Delete** before closing the original tab.
+- If you lose the key, ask the operator for help.
+
+Sign in before uploading to keep a gallery history. Local saves and earlier guest uploads stay out of the gallery.
 
 ## Operator commands
 
-Run `lumenshot-server --help` for usage. In the stack, prefix each command below with `docker compose -f deploy/compose.yaml exec server`.
+Run `lumenshot-server --help` for usage. With Compose, prefix each command below with `docker compose -f deploy/compose.yaml exec server`.
 
 ```sh
 lumenshot-server reports
@@ -100,14 +137,28 @@ lumenshot-server cleanup
 lumenshot-server invalidate-sessions
 ```
 
-Use the actual 32-character ID from the report or the path after `/s/`. Treat report output as confidential. Takedown revokes the link and removes the associated image and reports. The password commands prompt without echoing. For automation, supply `--password-stdin` after the username and pipe one line from a secret manager. Avoid passwords in command arguments. Maintenance runs at startup, during operator commands and every five minutes. It clears expired sessions, grants and images and reconciles missing or orphaned image files.
+Keep reports confidential. For `takedown`, use the 32-character ID in the report or after `/s/` in the URL. The command revokes the link and removes the image and reports.
+
+Password prompts hide your input. For automation, add `--password-stdin` after the username and pipe one line from a secret manager. Keep passwords out of command arguments.
+
+Maintenance runs at startup, during operator commands and every five minutes. It clears expired sessions, grants and images, deletes orphaned PNGs and revokes links to missing files.
 
 ## Backup and recovery
 
-1. Stop the service and prevent maintenance commands during the backup. For Compose run `docker compose -f deploy/compose.yaml stop`. Snapshot the entire application volume, including `lumenshot.sqlite3`, any SQLite sidecars, `images/` and `revoked/`. Encrypt and restrict backups. Retain the newest revocation markers independently of older snapshots.
-2. Before restoring, stop access and preserve the latest complete `revoked/` directory. Restore the database and matching image files into an isolated directory or volume. Merge all newer revocation markers into the restored directory. If the latest markers are lost, keep the restored service offline until deletions have been reconciled. A backup can contain deleted screenshots and old passwords.
-3. Check permissions, mounted directories, retention and origin **before running any command**. An incomplete restore can trigger orphan deletion or mark missing files as revoked. With the complete restore in place, run `lumenshot-server invalidate-sessions` offline to clear restored sessions and pending codes. For Compose use `docker compose -f deploy/compose.yaml run --rm --no-deps server invalidate-sessions`. Reset any passwords changed since the snapshot and resolve any account changes before restoring public access.
-4. On an isolated host, verify a known live image and confirm a previously revoked ID returns HTTP 404 for `/s/ID`, `/i/ID.png`, `/t/ID.png` and `/v1/shares/ID`. Check the owner gallery. Bring the proxy back only after verification.
+### Back up
+
+1. Stop the service and block maintenance commands. With Compose, run `docker compose -f deploy/compose.yaml stop`.
+2. Snapshot the entire application volume, including `lumenshot.sqlite3`, any SQLite sidecars, `images/` and `revoked/`.
+3. Encrypt backups and restrict access. Keep the latest revocation markers separate from older snapshots.
+
+### Restore
+
+1. Block access and preserve the latest complete `revoked/` directory. Backups can contain deleted screenshots and old password hashes.
+2. Restore the database and matching images into an isolated directory or volume. Merge all newer markers into the restored `revoked/` directory. If markers are missing, stay offline until you reconcile all deletions.
+3. **Before running any command**, check permissions, mounts, retention and the public origin. On an incomplete restore, maintenance can delete orphaned images or revoke links to missing files.
+4. Once the restore is complete, run `lumenshot-server invalidate-sessions` offline to clear restored sessions and pending codes. With Compose, run `docker compose -f deploy/compose.yaml run --rm --no-deps server invalidate-sessions`.
+5. Reset passwords changed since the snapshot and resolve any account changes.
+6. On an isolated host, check a known live image and the owner's gallery. For a previously revoked ID, verify that `/s/ID`, `/i/ID.png`, `/t/ID.png` and `/v1/shares/ID` each return HTTP 404. Restart the proxy only after these checks pass.
 
 ## Local verification
 
@@ -118,4 +169,4 @@ npm install --prefix ./target/browser-qa --ignore-scripts playwright-core@1.66.1
 NODE_PATH="$PWD/target/browser-qa/node_modules" CHROME_BIN="$(command -v google-chrome)" node apps/server/tests/browser.cjs target/debug/lumenshot-server
 ```
 
-The optional browser test uses a throwaway loopback service, a synthetic user and generated pictures. It stubs the clipboard to protect the system clipboard. Run it on a machine with modern Node.js and Chrome. See [verification status](parity.md) for what still needs testing.
+The optional browser test requires recent versions of Node.js and Chrome. It uses a temporary loopback service, a test account, generated images and a clipboard substitute to protect the system clipboard. See [verification status](parity.md) for remaining checks.

@@ -1,29 +1,53 @@
-# LumenShot 0.2 milestone status
+# LumenShot 0.2 test results
 
-This is a development build. Scenario IDs correspond to the [release checklist](superpowers/specs/2026-12-28-lightshot-parity.md) in the [original plan](superpowers/plans/2026-12-28-lightshot-rust.md).
+**83 tests passed on Windows x64.** Two live capture tests ran separately and passed during desktop development.
 
-| Scope | Implemented and checked here | Still needs native acceptance |
-|---|---|---|
-| C1–C2 | Single-instance routing, launcher, tray on Windows and macOS, shortcut binding, capture, dimension label, toolbar and handles. The Windows test opened a real frozen overlay, injected a drag, checked a 320 × 180 output and canceled. | Physical key dispatch, focus return in other applications and live clipboard paste. |
-| C3–C4 | Negative origins, reverse drag, resize offsets, fullscreen restore, mixed-scale seams, fractional sampling, screen gaps and retry after canceled permission requests are covered by tests. | Live mixed monitors, hot-unplug while editing, actual Mac display arrangements and Linux compositor behavior. |
-| E1 | Pen, brush, marker, line, arrow, rectangle, text and blur. Tests check clipping, undo, resizing, color and opacity. | Complex scripts, text composition and editing existing annotations. |
-| E2 | Checked PNG, BMP and JPEG file round trips, unique names, cropped pixels, command handling, canceled output and simulated clipboard and disk errors. | Paste into another app, clipboard contention, physical disk full and clipboard ownership on pure Wayland. |
-| E3 | Windows GDI, macOS AppKit and Linux Print portal with GTK fallback. Memory drawing, layout, PDF dimensions, page count, colors and margins checked with synthetic images. | OS print dialogs, cancellation and a real printer on each desktop. |
-| E4 | Shortcut presets, folder and format persist in a per-user settings file. | Other preferences, language, light mode, startup at login and remembered region. |
-| S1 | Explicit destination review, upload progress, cancel and retry, guest deletion, unlisted view and image links, report queue and operator takedown. A simulated desktop interaction dropped the first reply and recovered the same upload. | Check external social composers on a public HTTPS host. Local URLs stay out of social composers. |
-| S2 | Local accounts, browser consent with PKCE, desktop and browser galleries, caption search, thumbnails, cross-account isolation and revocation tests. Chrome exercised two isolated profiles against a local server with generated images. | Persistent desktop sign-in and optional OpenID Connect are deferred. Browser clipboard behavior used a test substitute. Test live desktop sign-in through the public host. |
-| S3–S4 | The browser can upload PNGs and edit captions. | Browser image editor with private drafts and provider-backed visual search. |
-| R1–R2 | Windows x64 portable builds, native CI definitions, [deployment guide](operations.md) and Compose stack. Automated recovery checks include restoring an older database with newer revocation markers. | Hosted CI, native packaging and signing, production HTTPS and a full restore on another host. Docker and Caddy were unavailable here. |
+Both Windows executables are unsigned. The macOS arm64 and Linux x64 builds passed Clippy checks on Windows. The Linux server also compiled and linked there. Neither app ran on macOS or Linux.
 
-## Machines and tradeoffs
+## Sharing and recovery
 
-- **Windows x64** was the development host. The test registered Print Screen and the desktop exposed 2560 × 1440 logical units at 150% scaling. The installed Lightshot executable reported 5.5.0.4 file metadata in a 5.5.0.7 directory. Its process and configuration were left alone. The smoke test used simulated pointer events. Exact reference gestures have not been compared side by side.
-- **macOS arm64 and Linux x64** passed target-specific Clippy checks from Windows. The Linux x64 server also cross-linked as an ELF executable. Native execution on macOS and Linux remains open. Linux has separate X11 and Wayland paths. The four portable X11 pixel-conversion tests also ran in a Windows harness.
-- The portal capture uses an interactive picker and treats its image as one surface. A queued retry waits for the current system prompt to finish. On Wayland a compositor may keep the launcher visible or leave it minimized. Use the launcher or bind `lumenshot --capture` in desktop settings if the shortcut portal supplies no binding.
-- Monitor source pixels remain separate. The UI presents the full virtual desktop on Windows and X11, or a scaled overview on macOS and Wayland. Selections operate in desktop coordinates. On Retina, a one-unit keyboard move can cover multiple image pixels. Rendered crops are capped at 100 million pixels.
-- The native editor currently uses tiny-skia and bundled fonts through ab_glyph. Text has limited font fallback and shaping. The toolbar uses fixed line widths and a seven-color palette. Blur does not guarantee removal of sensitive information.
-- Both Windows executables are local unsigned builds. Service testing used throwaway accounts and generated images on loopback. No persistent user account or public deployment was created.
+Scenario codes match the [release checklist](superpowers/specs/2026-12-28-lightshot-parity.md) and [plan](superpowers/plans/2026-12-28-lightshot-rust.md).
 
-## Follow-up verification
+The browser test used two Chrome profiles, generated images and a test clipboard. The packaged server ran locally with temporary accounts.
 
-Run capture, quick copy, paste, save, print and cancellation from an installed build on each desktop. Test one screen above and to the left of another at different scales. Deny capture once and retry. Record permissions, any compositor-owned picker, exact output sizes, and shortcut conflicts. Check p95 latency and retained memory over 100 warm runs before making performance claims.
+| Scenario | Result | Next check |
+| --- | --- | --- |
+| S1. Share a link | Retrying after a lost reply returned the same link. Tests also covered approval, progress, cancellation, guest deletion, reports and takedowns. | Test X and Facebook sharing over HTTPS. LumenShot hides these options for local links. |
+| S2. Manage a gallery | Owners could search captions and view thumbnails. Another account could neither list nor edit their images. Deletion blocked the page, image, thumbnail and metadata. | Sign in on a public host and paste a link into another app. |
+| R1. Distribute the apps | The build produced portable Windows executables and a Linux server archive. | Run the [hosted builds](../.github/workflows/desktop.yml). Sign the packages and test installation, upgrades and removal. |
+| R2. Restore the service | Restoring an older database with newer revocation records kept deleted links unavailable. | The test machine lacked Docker and Caddy. Test [HTTPS and recovery](operations.md) on a second host. |
+
+Desktop sign-in uses local accounts, browser consent and a one-time code with PKCE. Quitting ends the session. OpenID Connect remains planned.
+
+The browser accepts PNG uploads and caption edits. S3 and S4 still need private drafts, image editing and reverse image search.
+
+## Capture and editing
+
+The Windows test registered Print Screen on a 2560 × 1440 desktop at 150% scaling. It simulated a drag, checked the 320 × 180 selection and canceled the capture. Four X11 pixel conversion tests also ran on Windows.
+
+| Scenario | Result | Next check |
+| --- | --- | --- |
+| C1 and C2. Capture | A second launch opens the running app. Each selection shows dimensions, handles and toolbars. | Check the shortcut, window focus, Windows tray and macOS menu bar. |
+| C3 and C4. Select across displays | Tests covered reverse drags, resizing, full-screen restore and permission retries. Display layouts included negative coordinates, gaps and different scales. | Disconnect a monitor while editing. Check physical displays on each platform, including X11 and Wayland. |
+| E1. Annotate | Tests checked clipping, undo, resizing, color and opacity. | Test complex scripts and text input methods. Editing existing annotations remains planned. |
+| E2. Copy or save | Tests checked PNG, BMP and JPEG output, names, shortcuts and cancellation. They simulated disk and clipboard errors. | Try a full disk and a busy clipboard. On Wayland, paste after closing the editor. |
+| E3. Print | Tests checked page count, dimensions, layout, margins and colors with generated images. | Try each print dialog, cancel a job and print a physical page. |
+| E4. Save preferences | LumenShot remembers the shortcut preset, save folder, format and server address. | Language, light mode, startup at login and restoring the last selection remain planned. |
+
+## Known limits
+
+Windows and X11 show the whole desktop in one window. macOS and Wayland show a scaled overview. LumenShot keeps the original pixels but measures selections in desktop coordinates. On Retina, one arrow key press can move several pixels. Exports stop at 100 million pixels.
+
+The Wayland picker returns one image. Retries wait for the prompt to close. The launcher may stay visible or minimized. If the desktop offers no shortcut, use the launcher or assign `lumenshot --capture` in desktop settings.
+
+The editor uses tiny-skia and bundled fonts with ab_glyph. Font fallback and text shaping are limited. Drawing tools offer seven colors and four widths. Blur can leave sensitive information visible.
+
+Printing uses GDI on Windows, AppKit on macOS and the Print portal on Linux. Linux can fall back to GTK.
+
+## Repeat the desktop checks
+
+Place one monitor above and to the left of another at a different scale. Deny capture once and retry. Test quick copy, paste, save, print and cancellation. Record prompts, shortcut conflicts and output dimensions.
+
+Compare gestures with Lightshot separately. Its Windows executable reported version `5.5.0.4` in a `5.5.0.7` directory. The tests left that installation unchanged.
+
+Record the 95th percentile of capture time and retained memory over 100 captures with the app already running.

@@ -1,21 +1,27 @@
 # LumenShot
 
-LumenShot is a Rust screenshot editor for Windows, macOS and Linux. Capture and annotate locally, then copy, save, print or share a selection. The optional Rust server provides unlisted links and a private gallery for each account.
+LumenShot is a Rust screenshot editor for Windows, macOS and Linux. You can capture, annotate, copy, save and print offline. Sharing links and browsing your gallery require a LumenShot server.
 
-## Run
+## Take a screenshot
 
-On Windows x64, open the portable `LumenShot.exe` supplied alongside the source folder. The preview build is unsigned. No installer or admin rights are required. The initial window shows the active shortcut and save folder.
+On Windows x64, open `LumenShot.exe`. This unsigned build needs no installer or administrator rights. The launcher shows your shortcut and save folder.
 
-1. Choose **Capture area**. Drag across the frozen desktop, or hold Ctrl before dragging to copy on release. On macOS use Command.
-2. Drag inside the selection to move it. Use the handles to resize. Select a drawing tool on the vertical bar to mark the image. Choose the pointer to move the crop again.
-3. Use the lower toolbar to undo, redo, print, save, copy or cancel. Hover over a tool for its name. For text, click inside the selection, enter the text and press Enter.
-4. After copying, paste into another application. On Windows and macOS, use the tray or menu bar to bring the launcher back. Choose **Quit** to release the shortcut. On Linux keep the app running while pasting.
+1. Choose **Capture area** and drag across the frozen desktop. For quick copy, hold Ctrl before dragging, or Command on macOS. LumenShot copies the selection when you release the mouse.
+2. Drag inside the selection to move it. Drag a handle to resize it.
+3. Draw with the vertical toolbar. For text, choose **Text**, click inside the selection, type and press Enter. Choose **Move / resize** to adjust the selection again.
+4. Use the bottom toolbar to undo, redo, print, share, save, copy or cancel. Hover over a button for its name.
 
-**Open image** brings a PNG, JPEG or BMP into the editor. Select the portion to keep. The source file stays unchanged. Saving always requires a new file name.
+To edit a PNG, JPEG or BMP, choose **Open image**. LumenShot saves to a new file and leaves the original unchanged.
 
-## Sharing and gallery
+On Linux, keep LumenShot running until you paste. On Windows and macOS, reopen the launcher from the system tray or menu bar. Choose **Quit** to release the shortcut.
 
-To try the server on this computer, run these commands in PowerShell from the folder containing the Windows executables. Use the same data directory when you start the service again.
+## Share a screenshot
+
+**Local links work only on this computer.** To share across devices, follow the [HTTPS setup and recovery guide](docs/operations.md). It covers accounts, server limits, backups and link removal. The Docker Compose setup includes a [Dockerfile](deploy/Dockerfile) and a [Caddyfile](deploy/Caddyfile).
+
+### Try sharing on Windows
+
+Open PowerShell in the folder with both executables. Replace `alice` with your username. Run `create-user` once and enter a password of at least 15 characters.
 
 ```powershell
 $env:LUMENSHOT_DATA_DIR = Join-Path $env:LOCALAPPDATA 'LumenShot\Server'
@@ -23,36 +29,54 @@ $env:LUMENSHOT_DATA_DIR = Join-Path $env:LOCALAPPDATA 'LumenShot\Server'
 .\LumenShot-Server.exe serve
 ```
 
-Open [the gallery](http://127.0.0.1:8787/gallery). On the desktop, choose **Sharing → Sign in with browser**, approve the connection, then press **Ctrl+D** or **Command+D** with a selection active. Review the destination before uploading. The service receives the flattened selection. The browser also supports direct PNG uploads.
+Press Ctrl+C to stop the server. To restart it in a new PowerShell window, repeat the first and last commands.
 
-<img src="docs/gallery.png" alt="Three synthetic screenshots in the browser gallery with caption search, layout controls and per-image actions" width="900">
+1. Open **Sharing** in the launcher. Choose **Sign in with browser**, sign in and approve **Connect desktop**.
+2. Select an area. Press Ctrl+D on Windows or Linux, or Command+D on macOS. Check the server address and choose **Upload and get link**.
+3. Choose **Copy link**. Anyone with the link can read the caption and download the screenshot.
 
-Anyone with a link can view and download its screenshot. The gallery belongs to the signed-in user. Edit a caption, copy the link, or delete the image from the gallery. Guest links stay outside the gallery and their deletion keys last for the current desktop session or browser tab. Desktop sign-in lasts until sign-out, server change, expiry or quit.
+### Manage your gallery
 
-**Local links only work on this computer.** To share with others, use the [HTTPS deployment and recovery guide](docs/operations.md). It covers Docker Compose, server limits, backups, user management and takedowns. The source includes a [Caddy configuration](deploy/Caddyfile) and a [server container](deploy/Dockerfile).
+Sign in to [the local gallery](http://127.0.0.1:8787/gallery) to search captions or upload a file with **Share PNG**. Only you can browse your gallery. Use each screenshot's menu to edit its caption, copy its link or delete it. Deletion disables the link. Recipients can keep downloaded copies.
 
-## Keyboard
+Guest uploads stay out of the gallery. To delete one yourself, choose **Revoke** before quitting the app or switching servers. In a browser, choose **Delete** before closing the original tab.
 
-The default is Print Screen on Windows and X11, Shift + Command + 9 on macOS, and a desktop-approved shortcut on Wayland. If the default is taken, the app tries Ctrl + Shift + F9 and shows the actual result. A second launch opens the existing window. Pass `--capture` to request a new grab.
+The desktop app stores credentials in memory. Its session ends when you quit, switch servers, sign out or reach the session time limit.
 
-Use Ctrl for **Mod** on Windows and Linux, Command on macOS.
+<img src="docs/gallery.png" alt="The gallery shows three sample screenshots, caption search and controls for grid and list views." width="900">
+
+## Keyboard shortcuts
+
+Press Print Screen on Windows or X11, or Shift+Command+9 on macOS. If the shortcut is taken, LumenShot tries Ctrl+Shift+F9. On Wayland, approve the shortcut in the system prompt.
+
+Launching LumenShot again opens the running app. Use `lumenshot --capture` to start a new capture.
+
+On macOS, use Command in place of Ctrl in this table.
 
 | Shortcut | Action |
-|---|---|
-| Mod + C | Copy the selected image |
-| Mod + S | Quick-save in the configured folder, initially Documents |
-| Mod + Shift + S | Choose a new file name |
-| Mod + P | Print the selected image |
-| Mod + D | Review the destination and share the selected image |
-| Mod + A or double-click | Toggle the display under the pointer |
-| Mod + Shift + A | Toggle the entire captured desktop |
-| Arrows / Shift + arrows | Move the crop / adjust its active edges |
-| Mod + Z / Mod + Shift + Z | Undo / redo |
-| Esc, Mod + X or right-click | Cancel. Esc inside a text field closes the field first. |
+| --- | --- |
+| Ctrl+C | Copy the selection. |
+| Ctrl+S | Save in your chosen folder, initially Documents. |
+| Ctrl+Shift+S | Choose a file name. |
+| Ctrl+P | Print. |
+| Ctrl+D | Review and share. |
+| Ctrl+A or double-click | Select the display under the pointer or restore the selection. |
+| Ctrl+Shift+A | Select the entire desktop or restore the selection. |
+| Arrow keys | Move the selection. |
+| Shift+arrow keys | Resize along the active edges. |
+| Ctrl+Z | Undo. |
+| Ctrl+Shift+Z | Redo. |
+| Esc, Ctrl+X or right-click | Cancel. Esc closes an open text field first. |
 
-## Building from source
+## Privacy
 
-Use a current stable Rust toolchain. Windows uses the MSVC toolchain and Windows SDK. On a Mac install Xcode command line tools and target macOS 14 or newer. On Linux install the native build libraries listed in [the CI workflow](.github/workflows/desktop.yml). Linux screenshot and print dialogs depend on the desktop portals and installed backends. GTK 3 is an optional print fallback.
+LumenShot keeps the full capture in memory while you edit. It exports only the selection and your finished annotations. The system capture tool, clipboard history or print queue may keep a copy. Blur can leave details recognizable. Crop out sensitive information before sharing.
+
+See [platform tests and known limits](docs/parity.md) for display scaling, Wayland permissions and shortcut restrictions.
+
+## Build from source
+
+Use stable Rust. On Windows, install the Microsoft C++ build tools and Windows SDK. On macOS, install the Xcode command line tools and target macOS 14 or later. On Linux, install the libraries in the [build workflow](.github/workflows/desktop.yml). Linux uses desktop portals for capture and printing. The print dialog can also use GTK 3.
 
 ```sh
 cargo run --locked -p desktop
@@ -63,15 +87,11 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-The executable is `target/release/lumenshot` or `target/release/lumenshot.exe`. The two live Windows tests are opt-in. Run them individually from an interactive desktop. They read screen pixels into memory and discard the result.
+The build writes `lumenshot` and `lumenshot-server` to `target/release/`. Windows adds `.exe` to both names.
+
+Two optional Windows tests read and discard live screen pixels. Run each separately in an interactive session.
 
 ```sh
 cargo test --locked -p platform --lib windows::tests::live_desktop_capture -- --ignored --exact
 cargo test --locked -p desktop live::capture_drag_cancel -- --ignored --exact --nocapture
 ```
-
-## Privacy and limitations
-
-Only the selected region and committed annotations go to the requested output. The app holds frozen frames in memory while editing. A system screenshot portal, clipboard history or printer spooler may retain its own copy. Blur is cosmetic and may leave details recognizable. Avoid sharing sensitive content.
-
-The current implementation uses one borderless desktop window on Windows and X11. macOS and Wayland use a fullscreen editor of the captured frames. The desktop compositor may show a picker, restrict global shortcuts or require a window to be raised manually. See [verification and open items](docs/parity.md).
