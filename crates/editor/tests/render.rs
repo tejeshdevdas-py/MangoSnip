@@ -201,6 +201,52 @@ fn blur_affects_only_its_region_and_earlier_edits() {
 }
 
 #[test]
+fn incremental_edit_matches_full_replay_after_each_layer() {
+    let (frames, area) = fixture();
+    let plan = plan_crop(&frames, area).unwrap();
+    let edits = [
+        line(),
+        Edit::Pen {
+            points: vec![[67, 45]],
+            color: INK,
+            width: 7.0,
+        },
+        Edit::Arrow {
+            from: [13, 16],
+            to: [42, 30],
+            color: INK,
+            width: 3.0,
+        },
+        label(TextFont::default(), 17.0),
+        Edit::Blur {
+            area: Rect::new(0, 10, 28, 35),
+            radius: 5.0,
+        },
+        Edit::Marker {
+            points: vec![[2, 2], [40, 35]],
+            color: INK,
+            width: 7.0,
+        },
+    ];
+    let mut incremental = flatten(&frames, &plan, &[]);
+    let mut displayed = incremental.pixels.clone();
+    for (index, edit) in edits.iter().enumerate() {
+        let dirty = incremental.apply_edit(&plan, edit).unwrap();
+        let patch = image::imageops::crop_imm(
+            &incremental.pixels,
+            dirty.left as u32,
+            dirty.top as u32,
+            dirty.width() as u32,
+            dirty.height() as u32,
+        );
+        image::imageops::replace(&mut displayed, &*patch, dirty.left.into(), dirty.top.into());
+        let replay = flatten(&frames, &plan, &edits[..=index]);
+        assert_eq!(incremental.pixels, replay.pixels);
+        assert_eq!(displayed, replay.pixels);
+    }
+}
+
+#[test]
 fn text_renders_multiple_lines_and_clips_at_the_crop() {
     let (frames, area) = fixture();
     let edit = Edit::Text {

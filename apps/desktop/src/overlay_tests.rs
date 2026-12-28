@@ -1,6 +1,8 @@
 use super::*;
 use egui::{Modifiers, RawInput};
 use image::{Rgba, RgbaImage};
+#[path = "editing_latency.rs"]
+mod timing;
 fn frame(ctx: &egui::Context, overlay: &mut Overlay, events: Vec<Event>) -> Option<Request> {
     let input = RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800., 500.))),
@@ -95,7 +97,7 @@ fn shift_snaps_each_stroke_to_the_nearest_axis_in_the_export() {
             let preview = overlay.tools.stroke(true).unwrap();
             frame(&ctx, &mut overlay, vec![shift_release(end)]);
             assert_eq!(overlay.doc.edits(), &[preview]);
-            let pixels = overlay.export().unwrap().pixels;
+            let pixels = &overlay.export().unwrap().pixels;
             let background = [40, 81, 91, 255];
             assert_ne!(pixels.get_pixel(midpoint.0, midpoint.1).0, background);
             assert_eq!(pixels.get_pixel(135, 30).0, background);
@@ -552,7 +554,7 @@ fn text_can_be_reopened_resized_and_restyled_without_an_extra_copy() {
     show(&mut overlay, vec![]);
     let controls = show(&mut overlay, vec![Event::Text("Sample".into())]);
     show(&mut overlay, click(controls["Apply"]));
-    let original = overlay.export().unwrap().pixels;
+    let original = overlay.export().unwrap().pixels.clone();
     let [editor::Edit::Text { size, text, .. }] = overlay.doc.edits() else {
         panic!("text not applied")
     };
@@ -591,7 +593,7 @@ fn text_can_be_reopened_resized_and_restyled_without_an_extra_copy() {
     assert_eq!((*size, font.name(), text.as_str()), (42., "Hack", "Sample"));
     assert_eq!(overlay.text_style.size, 42);
     assert_eq!(overlay.text_style.font, "Hack");
-    let modified = overlay.export().unwrap().pixels;
+    let modified = overlay.export().unwrap().pixels.clone();
     assert_ne!(modified, original);
     overlay.apply(Command::Undo);
     assert_eq!(overlay.export().unwrap().pixels, original);
@@ -637,7 +639,7 @@ fn quick_copy_uses_the_frozen_crop_without_controls() {
         ),
         Some(Request::Copy)
     );
-    let image = overlay.export().unwrap().pixels;
+    let image = &overlay.export().unwrap().pixels;
     assert_eq!(image.dimensions(), (320, 180));
     assert!(image.pixels().all(|p| p.0 == [40, 81, 91, 255]));
     assert_eq!(frame(&ctx, &mut overlay, vec![]), None);

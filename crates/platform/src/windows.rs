@@ -260,28 +260,35 @@ impl Dib {
     }
 
     fn into_rgba(self) -> Result<RgbaImage, CaptureError> {
-        let len = self.width as usize * self.height as usize * 4;
-        let mut pixels = Vec::new();
-        pixels
-            .try_reserve_exact(len)
-            .map_err(|_| CaptureError::Failed("Insufficient memory for the screenshot".into()))?;
+        let count = self.width as usize * self.height as usize;
         // SAFETY: GdiFlush synchronizes access to the DIB. A 32-bit BI_RGB
-        // row has exactly width * 4 bytes, already DWORD-aligned.
-        unsafe {
+        // row has exactly width * 4 bytes, already DWORD-aligned. The bitmap
+        // owns the storage until the conversion finishes.
+        let bgrx = unsafe {
             if GdiFlush() == 0 {
                 return Err(CaptureError::Failed(
                     "GDI could not finish the capture".into(),
                 ));
             }
-            pixels.extend_from_slice(std::slice::from_raw_parts(self.bits, len));
-        }
-        for pixel in pixels.as_chunks_mut::<4>().0 {
-            pixel.swap(0, 2);
-            pixel[3] = 255; // GDI's fourth byte is reserved, not transparency.
-        }
-        RgbaImage::from_raw(self.width as u32, self.height as u32, pixels)
+            std::slice::from_raw_parts(self.bits.cast::<[u8; 4]>(), count)
+        };
+        RgbaImage::from_raw(self.width as u32, self.height as u32, opaque_rgba(bgrx)?)
             .ok_or_else(|| CaptureError::Failed("Invalid bitmap dimensions".into()))
     }
+}
+
+fn opaque_rgba(bgrx: &[[u8; 4]]) -> Result<Vec<u8>, CaptureError> {
+    let mut pixels = Vec::new();
+    pixels
+        .try_reserve_exact(bgrx.len())
+        .map_err(|_| CaptureError::Failed("Insufficient memory for the screenshot".into()))?;
+    // Swizzle during the copy. Read BBGGRRXX as a word, discard GDI's reserved
+    // byte, then store FFBBGGRR in little-endian order (R, G, B, 255).
+    pixels.extend(
+        bgrx.iter()
+            .map(|&p| ((u32::from_be_bytes(p) >> 8) | 0xff00_0000).to_le_bytes()),
+    );
+    Ok(pixels.into_flattened())
 }
 
 impl Drop for Dib {
@@ -355,6 +362,17 @@ mod tests {
             SetLastError(0);
             assert!(matches!(last_error("BitBlt"), CaptureError::Failed(_)));
         }
+    }
+
+    #[test]
+    fn converts_every_reserved_value_and_odd_pixel_counts() {
+        let mut source: Vec<_> = (0..=u8::MAX).map(|x| [x, x ^ 0x55, !x, x]).collect();
+        source.push([0x00, 0x80, 0xff, 0x00]);
+        let expected: Vec<_> = source
+            .iter()
+            .flat_map(|&[b, g, r, _]| [r, g, b, 255])
+            .collect();
+        assert_eq!(opaque_rgba(&source).unwrap(), expected);
     }
 
     #[test]

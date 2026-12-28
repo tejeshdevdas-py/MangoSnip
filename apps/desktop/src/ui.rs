@@ -570,7 +570,7 @@ impl Desktop {
                         if self.shell.has_tray()
                             && action(ui, vec2(129., 34.), Symbol::Tray, "Hide to tray").clicked()
                         {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                            self.hide_to_tray(&ctx);
                         }
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if ui

@@ -2,7 +2,7 @@ use editor::RenderedCrop;
 use image::ImageFormat;
 use serde::{Deserialize, Serialize};
 use std::{
-    io,
+    io::{self, BufWriter, Write},
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -32,15 +32,17 @@ impl Format {
 }
 pub fn save(crop: &RenderedCrop, path: &Path, format: Format) -> io::Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap_or_else(|| Path::new(".")))?;
-    if format == Format::Jpeg {
-        let rgb = image::DynamicImage::ImageRgba8(crop.pixels.clone()).into_rgb8();
-        image::codecs::jpeg::JpegEncoder::new_with_quality(tmp.as_file_mut(), 92)
-            .encode_image(&rgb)
-            .map_err(io::Error::other)?;
-    } else {
-        crop.pixels
-            .write_to(tmp.as_file_mut(), format.image())
-            .map_err(io::Error::other)?;
+    {
+        // BMP writes one pixel at a time and JPEG can write one byte at a time.
+        let mut writer = BufWriter::with_capacity(64 * 1024, tmp.as_file_mut());
+        if format == Format::Jpeg {
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 92)
+                .encode_image(&crop.pixels)
+        } else {
+            crop.pixels.write_to(&mut writer, format.image())
+        }
+        .map_err(io::Error::other)?;
+        writer.flush()?;
     }
     tmp.as_file_mut().sync_all()?;
     tmp.persist_noclobber(path).map_err(|e| e.error)?;
@@ -107,6 +109,54 @@ mod tests {
             if f != Format::Jpeg {
                 assert_eq!(decoded, sample().pixels);
             }
+        }
+    }
+
+    fn pattern(w: u32, h: u32) -> RenderedCrop {
+        RenderedCrop {
+            pixels: RgbaImage::from_fn(w, h, |x, y| Rgba([x as u8, y as u8, (x ^ y) as u8, 255])),
+        }
+    }
+
+    #[test]
+    fn saved_bytes_match_unbuffered_encoders() {
+        let dir = tempfile::tempdir().unwrap();
+        let crop = pattern(257, 131);
+        for format in [Format::Bmp, Format::Png, Format::Jpeg] {
+            let mut reference = io::Cursor::new(Vec::new());
+            if format == Format::Jpeg {
+                let rgb = image::DynamicImage::ImageRgba8(crop.pixels.clone()).into_rgb8();
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut reference, 92)
+                    .encode_image(&rgb)
+                    .unwrap();
+            } else {
+                crop.pixels
+                    .write_to(&mut reference, format.image())
+                    .unwrap();
+            }
+            let actual = quick_save(&crop, dir.path(), format).unwrap();
+            assert!(
+                std::fs::read(actual).unwrap() == reference.into_inner(),
+                "{format:?}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "Measures real file saves. Run in release mode with --ignored --nocapture"]
+    fn benchmark_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let crop = pattern(1280, 720);
+        for format in [Format::Bmp, Format::Jpeg, Format::Png] {
+            let save_one = |id| {
+                let start = std::time::Instant::now();
+                save_numbered(&crop, dir.path(), format, id).unwrap();
+                start.elapsed()
+            };
+            save_one(0);
+            let mut times: Vec<_> = (1..=7).map(save_one).collect();
+            times.sort_unstable();
+            eprintln!("{format:?} 1280×720 median of 7 saves: {:?}", times[3]);
         }
     }
 }

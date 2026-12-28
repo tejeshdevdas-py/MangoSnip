@@ -2,11 +2,9 @@ use super::*;
 use eframe::egui::{Event as Input, Modifiers, PointerButton, RawInput};
 use image::{Rgba, RgbaImage};
 
-fn recover(action: Request, result: Result<Option<String>, String>) {
-    let dir = tempfile::tempdir().unwrap();
-    let ctx = egui::Context::default();
+fn test_app(dir: &tempfile::TempDir) -> Desktop {
     let (_, rx) = mpsc::channel();
-    let mut app = Desktop {
+    Desktop {
         rx,
         shell: Shell::headless(),
         worker: Capture::new(|_| panic!("unexpected capture")),
@@ -18,11 +16,41 @@ fn recover(action: Request, result: Result<Option<String>, String>) {
         overlay: None,
         info: None,
         queued: None,
+        hidden_since: None,
         screen_origin: None,
         auto_start: false,
         output: None,
         first: false,
-    };
+    }
+}
+
+#[test]
+fn shortcut_skips_compositor_wait_only_after_hiding() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut app = test_app(&dir);
+    app.hide_to_tray(&ctx);
+    app.hidden_since = Some(Instant::now() - HIDE_DELAY);
+    app.shortcut(&ctx);
+    let pending = app.queued.unwrap();
+    assert!(pending.1 <= Instant::now());
+    app.shortcut(&ctx);
+    assert_eq!(app.queued, Some(pending));
+    app.restore(&ctx, true);
+    let start = Instant::now();
+    app.shortcut(&ctx);
+    assert!(app.queued.unwrap().1 >= start + HIDE_DELAY);
+    app.restore(&ctx, false);
+    app.hidden_since = Some(Instant::now() - HIDE_DELAY);
+    let start = Instant::now();
+    app.begin(&ctx);
+    assert!(app.queued.unwrap().1 >= start + HIDE_DELAY);
+}
+
+fn recover(action: Request, result: Result<Option<String>, String>) {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut app = test_app(&dir);
     let id = app.session.begin().unwrap();
     let frames =
         FrameSet::single(RgbaImage::from_pixel(800, 500, Rgba([40, 81, 91, 255]))).unwrap();
@@ -50,7 +78,7 @@ fn recover(action: Request, result: Result<Option<String>, String>) {
         overlay.show(ui.ctx());
     });
     out.textures_delta.clear();
-    let before = overlay.export().unwrap().pixels;
+    let before = overlay.export().unwrap().pixels.clone();
     assert_eq!(before.dimensions(), (320, 180));
     app.overlay = Some(overlay);
     let message = result.as_ref().err().cloned();

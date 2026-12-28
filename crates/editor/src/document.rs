@@ -77,9 +77,33 @@ pub struct Document {
     edits: Vec<Edit>,
     undo: Vec<Change>,
     redo: Vec<Change>,
+    rewrites: u64,
+}
+
+/// A point in one document's history, used to extend a rendered preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Revision {
+    rewrites: u64,
+    count: usize,
 }
 
 impl Document {
+    pub fn revision(&self) -> Revision {
+        Revision {
+            rewrites: self.rewrites,
+            count: self.edits.len(),
+        }
+    }
+
+    /// An undo or a replacement may change pixels underneath a later blur.
+    /// In that case the caller must render from the original capture again.
+    pub fn appended_since(&self, revision: Revision) -> Option<&[Edit]> {
+        if revision.rewrites != self.rewrites {
+            return None;
+        }
+        self.edits.get(revision.count..)
+    }
+
     pub fn edits(&self) -> &[Edit] {
         &self.edits
     }
@@ -93,6 +117,7 @@ impl Document {
         if self.edits.get(index).is_none_or(|old| *old == edit) {
             return false;
         }
+        self.rewrites += 1;
         self.record(Change::Replace(index, edit));
         true
     }
@@ -114,6 +139,7 @@ impl Document {
         let Some(change) = self.undo.pop() else {
             return false;
         };
+        self.rewrites += 1;
         self.redo.push(change.perform(&mut self.edits));
         true
     }
@@ -122,6 +148,7 @@ impl Document {
         let Some(change) = self.redo.pop() else {
             return false;
         };
+        self.rewrites += 1;
         self.undo.push(change.perform(&mut self.edits));
         true
     }

@@ -27,6 +27,8 @@ use std::{
 
 const WIDTH: f32 = 456.;
 const HEIGHT: f32 = 480.;
+// Allow the compositor to remove the launcher or tray menu before capture.
+const HIDE_DELAY: Duration = Duration::from_millis(95);
 
 fn main() {
     if let Err(e) = run() {
@@ -83,6 +85,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 overlay: None,
                 info: None,
                 queued: None,
+                hidden_since: None,
                 screen_origin: None,
                 auto_start: start,
                 output: None,
@@ -108,6 +111,7 @@ struct Desktop {
     overlay: Option<Overlay>,
     info: Option<String>,
     queued: Option<(u64, Instant)>,
+    hidden_since: Option<Instant>,
     screen_origin: Option<egui::Pos2>,
     auto_start: bool,
     output: Option<Request>,
@@ -148,16 +152,26 @@ impl Desktop {
         }
     }
     fn begin(&mut self, ctx: &egui::Context) {
+        self.queue_capture(ctx, HIDE_DELAY);
+    }
+    fn shortcut(&mut self, ctx: &egui::Context) {
+        let hidden = self.hidden_since.map_or(Duration::ZERO, |t| t.elapsed());
+        self.queue_capture(ctx, HIDE_DELAY.saturating_sub(hidden));
+    }
+    fn queue_capture(&mut self, ctx: &egui::Context, delay: Duration) {
         let Some(id) = self.session.begin() else {
             return;
         };
+        self.hidden_since = None;
         self.info = None;
         self.screen_origin = ctx.input(|i| i.viewport().outer_rect.map(|r| r.min));
         ctx.send_viewport_cmd(V::Visible(false));
-        // Let the compositor remove the launcher and any tray menu before freezing.
-        let delay = Duration::from_millis(95);
         self.queued = Some((id, Instant::now() + delay));
         ctx.request_repaint_after(delay);
+    }
+    fn hide_to_tray(&mut self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(V::Visible(false));
+        self.hidden_since = Some(Instant::now());
     }
     fn open(&mut self, ctx: &egui::Context) {
         if self.session.busy() {
@@ -237,7 +251,9 @@ impl Desktop {
         self.output = None;
         self.session.cancel();
         if !visible {
-            ctx.send_viewport_cmd(V::Visible(false));
+            self.hide_to_tray(ctx);
+        } else {
+            self.hidden_since = None;
         }
         ctx.send_viewport_cmd(V::Fullscreen(false));
         ctx.send_viewport_cmd(V::WindowLevel(WindowLevel::Normal));
@@ -369,6 +385,7 @@ impl eframe::App for Desktop {
         while let Ok(event) = self.rx.try_recv() {
             match event {
                 Event::Capture => self.begin(ctx),
+                Event::Shortcut => self.shortcut(ctx),
                 Event::Show if self.overlay.is_none() => self.restore(ctx, true),
                 Event::Show => {}
                 #[cfg(any(windows, target_os = "macos"))]

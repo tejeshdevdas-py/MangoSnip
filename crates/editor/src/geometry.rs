@@ -1,4 +1,5 @@
 use image::RgbaImage;
+use std::sync::OnceLock;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -51,7 +52,7 @@ impl Rect {
         );
         r.valid().then_some(r)
     }
-    fn union(self, b: Self) -> Self {
+    pub fn union(self, b: Self) -> Self {
         Self::new(
             self.left.min(b.left),
             self.top.min(b.top),
@@ -71,6 +72,7 @@ impl Rect {
 pub struct Frame {
     bounds: Rect,
     pixels: RgbaImage,
+    opaque: OnceLock<bool>,
 }
 impl Frame {
     pub fn new(bounds: Rect, pixels: RgbaImage) -> Result<Self, CropError> {
@@ -83,13 +85,38 @@ impl Frame {
         {
             return Err(CropError::TooLarge);
         }
-        Ok(Self { bounds, pixels })
+        Ok(Self {
+            bounds,
+            pixels,
+            opaque: OnceLock::new(),
+        })
     }
     pub fn bounds(&self) -> Rect {
         self.bounds
     }
     pub fn pixels(&self) -> &RgbaImage {
         &self.pixels
+    }
+    /// Reuse the same check for texture upload and every crop of this frozen frame.
+    pub fn is_opaque(&self) -> bool {
+        *self.opaque.get_or_init(|| {
+            let len = self.pixels.width() as usize * self.pixels.height() as usize * 4;
+            // AND whole words so the compiler can check several alpha bytes at once.
+            let bits = self.pixels.as_raw()[..len]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .fold(u32::MAX, |bits, &pixel| bits & u32::from_ne_bytes(pixel));
+            bits.to_ne_bytes()[3] == 255
+        })
+    }
+    // A caller can crop a small area without ever uploading the whole texture.
+    // In that case inspect only selected pixels when compositing.
+    pub(crate) fn known_opaque(&self, area: Rect) -> bool {
+        self.opaque
+            .get()
+            .copied()
+            .unwrap_or_else(|| area == self.bounds && self.is_opaque())
     }
     pub fn scale(&self) -> [f64; 2] {
         [
@@ -147,11 +174,14 @@ impl CropPlan {
     pub fn area(&self) -> Rect {
         self.area
     }
-    pub(crate) fn project(&self, r: Rect) -> [u32; 4] {
+    /// Map desktop edges to pixel edges, clipped to this crop.
+    pub fn project(&self, r: Rect) -> [u32; 4] {
         let [sx, sy] = self.scale;
         let x = |n: i32| ((n - self.area.left) as f64 * sx).round() as u32;
         let y = |n: i32| ((n - self.area.top) as f64 * sy).round() as u32;
-        [x(r.left), y(r.top), x(r.right), y(r.bottom)]
+        let [left, top] = self.area.clamp([r.left, r.top]);
+        let [right, bottom] = self.area.clamp([r.right, r.bottom]);
+        [x(left), y(top), x(right), y(bottom)]
     }
 }
 

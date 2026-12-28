@@ -1,3 +1,4 @@
+use crate::Rect;
 use ab_glyph::{Font, FontArc, FontVec, Glyph, GlyphId, PxScale, ScaleFont, point};
 use image::{Rgba, RgbaImage};
 use std::sync::LazyLock;
@@ -75,7 +76,7 @@ impl TextFont {
         [width, height]: [u32; 2],
     ) -> RgbaImage {
         let mut pixels = RgbaImage::from_pixel(width, height, Rgba([r, g, b, 255]));
-        self.draw(&mut pixels, [0.0; 2], text, color, size.into());
+        let _ = self.draw(&mut pixels, [0.0; 2], text, color, size.into());
         pixels
     }
 
@@ -141,9 +142,10 @@ impl TextFont {
         text: &str,
         color: [u8; 3],
         scale: PxScale,
-    ) {
+    ) -> Option<Rect> {
         let width = pixels.width() as f32;
         let height = pixels.height() as f32;
+        let mut changed: Option<Rect> = None;
         self.layout(
             text,
             scale,
@@ -163,6 +165,13 @@ impl TextFont {
                 {
                     return;
                 }
+                let area = Rect::new(
+                    bounds.min.x.max(0.) as i32,
+                    bounds.min.y.max(0.) as i32,
+                    bounds.max.x.min(width) as i32,
+                    bounds.max.y.min(height) as i32,
+                );
+                changed = Some(changed.map_or(area, |r| r.union(area)));
                 outline.draw(|dx, dy, coverage| {
                     let x = bounds.min.x as i32 + dx as i32;
                     let y = bounds.min.y as i32 + dy as i32;
@@ -175,5 +184,6 @@ impl TextFont {
                 });
             },
         );
+        changed
     }
 }

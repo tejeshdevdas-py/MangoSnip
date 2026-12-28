@@ -1,10 +1,35 @@
-# MangoSnip 0.2 test results
+# MangoSnip 0.2.1 test results
 
-**103 tests passed on Windows x64.** This run skipped the two live capture tests. They passed separately during earlier desktop development.
+**112 tests passed on Windows x64.** The two manual benchmarks ran separately. The two live capture tests were skipped. They passed separately during earlier desktop development.
 
 The Windows upgrade check used a temporary account and a sample image shared with the previous server. The packaged MangoSnip server served the same link and identical PNG bytes before and after the configuration variable names changed. The account and gallery still worked after signing in again. A desktop test verified that importing preferences leaves existing settings intact.
 
 Both Windows executables are unsigned. The macOS arm64 and Linux x64 builds passed Clippy checks on Windows. The Linux server also compiled and linked there. Neither app ran on macOS or Linux.
+
+## Desktop performance in 0.2.1
+
+Windows x64 release builds were compared on the same PC using synthetic images. Times below are medians. These measurements cover individual operations. They exclude screen capture permissions, GPU display time and network transfers.
+
+| Operation | 0.2.0 | 0.2.1 |
+| --- | ---: | ---: |
+| Add an arrow to a 4K selection with an existing blur | 43.33 ms | 0.083 ms |
+| Same edit with a 2048-pixel texture limit | 77.61 ms | 0.063 ms |
+| Prepare the initial 4K image at that lower texture limit | 43.18 ms | 2.99 ms |
+| Windows 4K bitmap copy and conversion | 24.37 ms | 15.17 ms |
+| Save a 1280 × 720 BMP | 2,266 ms | 7.37 ms |
+| Save the same image as JPEG | 401 ms | 20.92 ms |
+| Save the same image as PNG | 10.34 ms | 9.95 ms |
+
+The editor test simulates 32 arrow gestures after one blur, timing two UI frames for each gesture. It includes preparing the texture updates. Each final export matched a complete redraw. A native memory bitmap supplied the Windows copy benchmark, with 100 samples after warmup. The save comparison alternated versions over seven pairs after warmup and included file creation, encoding, sync and rename. Output bytes matched across versions.
+
+The editor keeps one rendered selection of up to 64 MiB while editing. A changed crop, undo, redo or a revised label triggers a full redraw. Larger selections still render at full export resolution. When the app is already hidden in the tray, a global shortcut can start capture immediately. The launcher and tray menu retain the 95 ms delay to let the window disappear.
+
+Run the synthetic editor and file benchmarks separately on an idle computer. Both leave the desktop and clipboard untouched.
+
+```sh
+cargo test --release --locked -p desktop editing_latency -- --ignored --nocapture
+cargo test --release --locked -p desktop benchmark_save -- --ignored --nocapture
+```
 
 ## Sharing and recovery
 

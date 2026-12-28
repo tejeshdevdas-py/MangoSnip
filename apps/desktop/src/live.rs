@@ -161,6 +161,7 @@ fn capture_drag_cancel() {
                     overlay: None,
                     info: None,
                     queued: None,
+                    hidden_since: None,
                     screen_origin: None,
                     auto_start: false,
                     output: None,

@@ -8,6 +8,7 @@ use std::{fs, io, path::Path, sync::mpsc, time::Duration};
 
 pub enum Event {
     Capture,
+    Shortcut,
     Show,
     #[cfg(any(windows, target_os = "macos"))]
     Quit,
@@ -107,7 +108,7 @@ impl Shell {
                 let capture = wake.clone();
                 let status = wake.clone();
                 platform::shortcuts::bind(
-                    move || capture.send(Event::Capture),
+                    move || capture.send(Event::Shortcut),
                     move |r| status.send(Event::Bound(r)),
                 );
             }
@@ -116,7 +117,7 @@ impl Shell {
             let sender = wake.clone();
             GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
                 if event.state() == HotKeyState::Pressed {
-                    sender.send(Event::Capture);
+                    sender.send(Event::Shortcut);
                 }
             }));
         }
@@ -160,7 +161,7 @@ impl Shell {
             // If Windows disallows interception, still try ordinary registration.
             if let Some(wake) = self.wake.clone()
                 && let Ok(listener) = platform::print_screen::Listener::install(move || {
-                    wake.send(Event::Capture);
+                    wake.send(Event::Shortcut);
                 })
             {
                 self.release_shortcut()?;

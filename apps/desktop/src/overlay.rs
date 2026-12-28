@@ -8,6 +8,10 @@ use editor::{
 };
 use eframe::egui::{self, Color32 as C, Pos2, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 use egui::{CursorIcon, Event, Key, PointerButton, TextureHandle};
+use std::sync::Arc;
+#[path = "preview.rs"]
+mod preview;
+use preview::{Preview, texture};
 #[cfg(test)]
 #[path = "overlay_tests.rs"]
 mod tests;
@@ -54,30 +58,6 @@ impl View {
         ])
     }
 }
-fn texture(ctx: &egui::Context, p: &image::RgbaImage) -> TextureHandle {
-    let max = ctx.input(|i| i.max_texture_side) as u32;
-    let small;
-    let img = if p.width().max(p.height()) > max {
-        let factor = max as f64 / p.width().max(p.height()) as f64;
-        small = image::imageops::resize(
-            p,
-            ((p.width() as f64 * factor) as u32).max(1),
-            ((p.height() as f64 * factor) as u32).max(1),
-            image::imageops::FilterType::Nearest,
-        );
-        &small
-    } else {
-        p
-    };
-    ctx.load_texture(
-        "frozen",
-        egui::ColorImage::from_rgba_unmultiplied(
-            [img.width() as usize, img.height() as usize],
-            img.as_raw(),
-        ),
-        egui::TextureOptions::NEAREST,
-    )
-}
 fn label(p: &egui::Painter, anchor: impl FnOnce(Vec2) -> Pos2, text: impl Into<String>, color: C) {
     let galley = p.layout(
         text.into(),
@@ -99,7 +79,7 @@ pub struct Overlay {
     doc: Document,
     tools: Tools,
     pub text_style: text::Preferences,
-    preview: Option<(Area, TextureHandle)>,
+    preview: Option<Preview>,
     pub error: Option<String>,
 }
 impl Overlay {
@@ -107,7 +87,7 @@ impl Overlay {
         let textures = frames
             .frames()
             .iter()
-            .map(|f| texture(ctx, f.pixels()))
+            .map(|f| texture(ctx, f.pixels(), f.is_opaque()))
             .collect();
         Self {
             selection: Selection::new(frames.bounds()),
@@ -120,13 +100,16 @@ impl Overlay {
             error: None,
         }
     }
-    pub fn export(&self) -> Result<RenderedCrop, editor::CropError> {
+    pub fn export(&self) -> Result<Arc<RenderedCrop>, editor::CropError> {
         let r = self.selection.area().ok_or(editor::CropError::Empty)?;
-        Ok(flatten(
+        if let Some(crop) = self.preview.as_ref().and_then(|p| p.export(&self.doc, r)) {
+            return Ok(crop);
+        }
+        Ok(Arc::new(flatten(
             &self.frames,
             &plan_crop(&self.frames, r)?,
             self.doc.edits(),
-        ))
+        )))
     }
     pub fn dimensions(&self) -> Result<[u32; 2], editor::CropError> {
         let area = self.selection.area().ok_or(editor::CropError::Empty)?;
@@ -203,13 +186,15 @@ impl Overlay {
             p.rect_filled(Rect::from_min_max(lo, hi), 0, dim);
         }
         if !self.doc.edits().is_empty() && !self.selection.dragging() {
-            if self.preview.as_ref().map(|(a, _)| *a) != Some(area) {
-                self.preview = self
-                    .export()
-                    .ok()
-                    .map(|crop| (area, texture(ctx, &crop.pixels)));
+            if !self
+                .preview
+                .as_mut()
+                .is_some_and(|p| p.update(&self.doc, area))
+            {
+                self.preview = None;
+                self.preview = Preview::render(ctx, &self.frames, &self.doc, area);
             }
-            if let Some((_, t)) = &self.preview {
+            if let Some(t) = &self.preview {
                 p.image(t.id(), r, uv, C::WHITE);
             }
         }
@@ -329,7 +314,6 @@ impl Overlay {
                 text::Action::Cancel => self.tools.text = None,
                 text::Action::Apply => {
                     self.text_style = self.tools.text.take().unwrap().commit(&mut self.doc);
-                    self.preview = None;
                 }
             }
             ctx.request_repaint();
@@ -470,7 +454,6 @@ impl Overlay {
                         self.tools.points.push(v.coords(pos));
                         if let Some(edit) = self.tools.stroke(modifiers.shift) {
                             self.doc.apply(edit);
-                            self.preview = None;
                         }
                         self.tools.points.clear();
                         ctx.request_repaint();
