@@ -254,7 +254,7 @@ impl Panel {
             }
         }
         let mut upload = false;
-        let mut cancel = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let mut cancel = crate::ui::escape_pressed(ctx);
         sheet("share-selection").show(ctx, |ui| {
             let width = (ctx.viewport_rect().width() - 60.).clamp(170., 378.);
             ui.set_width(width);

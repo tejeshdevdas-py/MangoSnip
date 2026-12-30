@@ -14,14 +14,24 @@ pub enum Input {
     Nudge([i32; 2], bool),
     Toggle(Rect),
     Copy,
+    Escape,
     Cancel,
     Save,
 }
 #[derive(Clone, Copy, Debug)]
 enum Drag {
-    Fresh([i32; 2], bool),
+    Fresh([i32; 2], bool, Option<Rect>),
     Move(Rect, [i32; 2]),
     Resize(Rect, [i32; 2], [i32; 2]),
+}
+
+impl Drag {
+    fn original(self) -> Option<Rect> {
+        match self {
+            Self::Fresh(_, _, previous) => previous,
+            Self::Move(r, _) | Self::Resize(r, _, _) => Some(r),
+        }
+    }
 }
 
 pub struct Selection {
@@ -99,25 +109,16 @@ impl Selection {
                 let p = self.desktop.clamp(p);
                 let edge = self.hit_edge(p);
                 self.drag = Some(match self.area {
-                    Some(r) if edge != [0, 0] => {
-                        self.edge = edge;
-                        Drag::Resize(r, edge, p)
-                    }
+                    Some(r) if edge != [0, 0] => Drag::Resize(r, edge, p),
                     Some(r) if r.contains(p) => Drag::Move(r, p),
-                    _ => {
-                        self.restore = None;
-                        self.area = None;
-                        self.edge = [1, 1];
-                        Drag::Fresh(p, quick)
-                    }
+                    _ => Drag::Fresh(p, quick, self.area.take()),
                 });
             }
             Motion(p) | Release(p) => {
                 let [x, y] = self.desktop.clamp(p);
                 let drag = self.drag?;
-                let previous = self.area;
                 self.area = match drag {
-                    Drag::Fresh(start, _) => {
+                    Drag::Fresh(start, _, _) => {
                         let r = Rect::from_points(start, [x, y]);
                         r.valid().then_some(r)
                     }
@@ -131,12 +132,18 @@ impl Selection {
                         Some(self.resized(r, p, edge))
                     }
                 };
-                if self.area != previous {
-                    self.restore = None;
-                }
                 if matches!(input, Release(_)) {
                     self.drag = None;
-                    if matches!(drag, Drag::Fresh(_, true)) && self.area.is_some() {
+                    // Commit the active handle and fullscreen history only on release.
+                    if self.area != drag.original() {
+                        self.restore = None;
+                    }
+                    self.edge = match drag {
+                        Drag::Fresh(..) => [1, 1],
+                        Drag::Resize(_, edge, _) => edge,
+                        Drag::Move(..) => self.edge,
+                    };
+                    if matches!(drag, Drag::Fresh(_, true, _)) && self.area.is_some() {
                         return Some(Action::Copy);
                     }
                 }
@@ -167,6 +174,15 @@ impl Selection {
             }
             Copy => return self.area.map(|_| Action::Copy),
             Save => return self.area.map(|_| Action::Save),
+            Escape => {
+                if let Some(drag) = self.drag.take() {
+                    self.area = drag.original();
+                } else if let Some(previous) = self.restore.take() {
+                    self.area = previous;
+                } else if self.area.take().is_none() {
+                    return Some(Action::Cancel);
+                }
+            }
             Cancel => {
                 *self = Self::new(self.desktop);
                 return Some(Action::Cancel);

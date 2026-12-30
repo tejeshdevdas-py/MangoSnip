@@ -48,6 +48,50 @@ fn shortcut_skips_compositor_wait_only_after_hiding() {
     assert!(app.queued.unwrap().1 >= start + HIDE_DELAY);
 }
 
+#[test]
+fn escape_from_an_empty_capture_restores_the_launcher_or_tray_and_allows_recapture() {
+    for in_tray in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let ctx = egui::Context::default();
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut app = test_app(&dir);
+        if in_tray {
+            app.hide_to_tray(&ctx);
+        }
+        app.shortcut(&ctx, &frame);
+        let (id, _) = app.queued.take().unwrap();
+        let frames = FrameSet::single(RgbaImage::new(800, 500)).unwrap();
+        app.receive(&ctx, platform::Captured(id, Ok(frames)), false);
+        let input = RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                vec2(800., 500.),
+            )),
+            events: vec![Input::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            }],
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| eframe::App::ui(&mut app, ui, &mut frame));
+        out.textures_delta.clear();
+        let commands = &out.viewport_output[&egui::ViewportId::ROOT].commands;
+        assert!(!commands.iter().any(|cmd| matches!(cmd, V::Close)));
+        let visible = commands.iter().rev().find_map(|cmd| match cmd {
+            V::Visible(value) => Some(*value),
+            _ => None,
+        });
+        assert_eq!(visible, Some(!in_tray));
+        assert!(app.overlay.is_none());
+        assert!(!app.session.busy());
+        app.shortcut(&ctx, &frame);
+        assert!(app.queued.is_some());
+    }
+}
+
 fn recover(action: Request, result: Result<Option<String>, String>) {
     let dir = tempfile::tempdir().unwrap();
     let ctx = egui::Context::default();

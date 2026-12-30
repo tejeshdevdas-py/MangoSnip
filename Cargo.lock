@@ -525,7 +525,7 @@ dependencies = [
 
 [[package]]
 name = "client"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "async-stream",
  "axum",
@@ -696,7 +696,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "desktop"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "arboard",
  "client",
@@ -836,7 +836,7 @@ dependencies = [
 
 [[package]]
 name = "editor"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ab_glyph",
  "epaint_default_fonts 0.31.1",
@@ -3146,7 +3146,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platform"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "arboard",
  "ashpd",
@@ -3327,7 +3327,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "protocol"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
 ]
@@ -3902,7 +3902,7 @@ dependencies = [
 
 [[package]]
 name = "server"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "argon2",
  "axum",

@@ -90,7 +90,10 @@ On macOS, use Command in place of Ctrl in this table.
 | Shift+arrow keys | Resize along the active edges. |
 | Ctrl+Z | Undo. |
 | Ctrl+Shift+Z | Redo. |
-| Esc, Ctrl+X or right-click | Cancel. Esc closes an open text field first. |
+| Esc | Step back once. Dismiss an open dialog or stop a drag, then undo one edit at a time. With no edits left, restore or clear the selection. Press again on an empty capture to leave. |
+| Ctrl+X, right-click or the toolbar × | Cancel the entire capture immediately. |
+
+Holding Esc counts as one press. Ctrl+Shift+Z restores an edit you undid with Esc. Canceling returns you to the launcher if it was open, or to the tray if MangoSnip was hidden.
 
 ## Privacy
 

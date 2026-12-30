@@ -373,7 +373,19 @@ impl Overlay {
                 } => {
                     let ctrl = modifiers.command;
                     match key {
-                        Key::Escape => Input::Cancel,
+                        Key::Escape if repeat => continue,
+                        Key::Escape => {
+                            ctx.request_repaint();
+                            self.error = None;
+                            if !self.tools.points.is_empty() {
+                                self.tools.points.clear();
+                                return None;
+                            }
+                            if !dragging && self.doc.can_undo() {
+                                return self.apply(Command::Undo);
+                            }
+                            Input::Escape
+                        }
                         Key::X if ctrl => Input::Cancel,
                         _ if dragging => continue,
                         Key::C if ctrl && ready => Input::Copy,

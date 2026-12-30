@@ -1,6 +1,10 @@
-# MangoSnip 0.2.2 test results
+# MangoSnip 0.2.3 test results
 
-**116 automated tests passed on Windows x64.** The default run skips two benchmarks and two interactive tests. The desktop and server passed Clippy checks for Windows x64, macOS arm64 and Linux x64.
+**121 automated tests passed on Windows x64.** The default run skips two benchmarks and two interactive tests. The desktop and server passed Clippy checks for Windows x64, macOS arm64 and Linux x64.
+
+## Escape in 0.2.3
+
+Tests sent keyboard and pointer events to the editor using synthetic images. They checked that Escape cancels an unfinished stroke, move or resize, leaves earlier marks intact and allows redo after undoing an annotation. Holding the key took one step. The tests also checked that leaving an empty capture restores the launcher's previous visibility, sends no quit command and allows another capture.
 
 ## Print Screen and PNG saves in 0.2.2
 

@@ -373,7 +373,7 @@ impl Draft {
         let popup = egui::Popup::is_any_open(ctx);
         let enter = !popup && ctx.input(|i| i.key_pressed(egui::Key::Enter));
         let mut accept = false;
-        let mut cancel = !popup && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let mut cancel = !popup && crate::ui::escape_pressed(ctx);
         sheet("add-text").show(ctx, |ui| {
             let width = (ctx.viewport_rect().width() - 60.).clamp(150., 412.);
             ui.set_width(width);

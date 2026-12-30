@@ -15,6 +15,23 @@ pub const PANEL: C = C::from_rgb(245, 245, 247);
 pub const LINE: C = C::from_rgb(222, 222, 228);
 const CONTROL: C = C::from_rgb(239, 239, 243);
 
+// A held key must not dismiss the sheet underneath a popup or cancel a retry.
+pub fn escape_pressed(ctx: &egui::Context) -> bool {
+    ctx.input(|i| {
+        i.events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                }
+            )
+        })
+    })
+}
+
 fn emphasis(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("Interface semibold".into()))
 }

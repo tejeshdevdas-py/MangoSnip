@@ -111,6 +111,7 @@ struct Desktop {
     overlay: Option<Overlay>,
     info: Option<String>,
     queued: Option<(u64, Instant)>,
+    // Keep the launcher's tray state through capture so Cancel can restore it.
     hidden_since: Option<Instant>,
     screen_origin: Option<egui::Pos2>,
     auto_start: bool,
@@ -177,7 +178,6 @@ impl Desktop {
         let Some(id) = self.session.begin() else {
             return;
         };
-        self.hidden_since = None;
         self.info = None;
         self.screen_origin = ctx.input(|i| i.viewport().outer_rect.map(|r| r.min));
         ctx.send_viewport_cmd(V::Visible(false));
@@ -341,7 +341,7 @@ impl Desktop {
     }
     fn complete(&mut self, ctx: &egui::Context, request: Request) {
         if request == Request::Cancel {
-            self.restore(ctx, !self.shell.has_tray());
+            self.restore(ctx, self.hidden_since.is_none());
             return;
         }
         if request == Request::Share {
@@ -427,7 +427,7 @@ impl eframe::App for Desktop {
                 ctx.request_repaint();
                 return;
             }
-            self.restore(ctx, !self.shell.has_tray());
+            self.complete(ctx, Request::Cancel);
             return;
         }
         if let Some((id, due)) = self.queued {

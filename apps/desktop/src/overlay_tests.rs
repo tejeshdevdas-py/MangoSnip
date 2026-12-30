@@ -64,6 +64,105 @@ fn selected() -> (egui::Context, Overlay) {
     );
     (ctx, overlay)
 }
+fn escape(pressed: bool) -> Event {
+    Event::Key {
+        key: Key::Escape,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+#[test]
+fn escape_steps_back_through_marks_then_selection_then_capture() {
+    let (ctx, mut overlay) = selected();
+    let crop = overlay.selection.area();
+    overlay.tools.tool = Tool::Line;
+    let background = overlay.export().unwrap();
+    for y in [90., 130.] {
+        frame(
+            &ctx,
+            &mut overlay,
+            vec![
+                pointer(pos2(150., y), true, false),
+                pointer(pos2(290., y), false, false),
+            ],
+        );
+    }
+    frame(&ctx, &mut overlay, vec![]);
+    let both = overlay.export().unwrap();
+    assert_eq!(frame(&ctx, &mut overlay, vec![escape(true)]), None);
+    let one = overlay.export().unwrap();
+    assert_eq!(overlay.selection.area(), crop);
+    assert_eq!(overlay.doc.edits().len(), 1);
+    assert_ne!(
+        one.pixels.get_pixel(90, 40),
+        background.pixels.get_pixel(90, 40)
+    );
+    assert_eq!(
+        one.pixels.get_pixel(90, 80),
+        background.pixels.get_pixel(90, 80)
+    );
+    // Holding Escape must not walk through the entire history.
+    assert_eq!(
+        frame(&ctx, &mut overlay, vec![escape(true), escape(false)]),
+        None
+    );
+    assert_eq!(overlay.doc.edits().len(), 1);
+    frame(&ctx, &mut overlay, vec![shortcut(Key::Z, true)]);
+    assert!(overlay.export().unwrap().pixels == both.pixels);
+    for remaining in [1, 0] {
+        assert_eq!(
+            frame(&ctx, &mut overlay, vec![escape(true), escape(false)]),
+            None
+        );
+        assert_eq!(overlay.doc.edits().len(), remaining);
+        assert_eq!(overlay.selection.area(), crop);
+    }
+    assert!(overlay.export().unwrap().pixels == background.pixels);
+    assert_eq!(
+        frame(&ctx, &mut overlay, vec![escape(true), escape(false)]),
+        None
+    );
+    assert_eq!(overlay.selection.area(), None);
+    assert_eq!(
+        frame(&ctx, &mut overlay, vec![escape(true)]),
+        Some(Request::Cancel)
+    );
+}
+
+#[test]
+fn escape_abandons_a_live_stroke_before_undoing_prior_marks() {
+    let (ctx, mut overlay) = selected();
+    overlay.tools.tool = Tool::Brush;
+    let a = pos2(170., 100.);
+    let b = pos2(260., 130.);
+    frame(
+        &ctx,
+        &mut overlay,
+        vec![pointer(a, true, false), pointer(b, false, false)],
+    );
+    let before = overlay.export().unwrap();
+    frame(
+        &ctx,
+        &mut overlay,
+        vec![pointer(b, true, false), Event::PointerMoved(a)],
+    );
+    assert!(overlay.dragging());
+    assert_eq!(frame(&ctx, &mut overlay, vec![escape(true)]), None);
+    assert!(!overlay.dragging());
+    assert_eq!(
+        frame(&ctx, &mut overlay, vec![pointer(a, false, false)]),
+        None
+    );
+    assert_eq!(overlay.doc.edits().len(), 1);
+    assert!(overlay.export().unwrap().pixels == before.pixels);
+    assert_eq!(
+        frame(&ctx, &mut overlay, vec![Event::Cut]),
+        Some(Request::Cancel)
+    );
+}
 fn shift_release(pos: Pos2) -> Event {
     Event::PointerButton {
         pos,
@@ -332,8 +431,9 @@ fn cancel_during_upload_keeps_the_selection_and_offers_retry() {
         std::thread::sleep(std::time::Duration::from_millis(5));
     };
     assert!(render(vec![]).1.contains_key("Cancel upload"));
-    assert!(render(vec![shortcut(Key::Escape, false)]).0.is_none());
-    let (_, labels) = render(vec![]);
+    assert!(render(vec![escape(true)]).0.is_none());
+    let (outcome, labels) = render(vec![escape(true), escape(false)]);
+    assert!(outcome.is_none());
     assert!(labels.contains_key("Retry upload"));
     assert!(
         labels

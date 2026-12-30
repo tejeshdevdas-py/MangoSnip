@@ -665,7 +665,7 @@ impl Account {
                     )
                     .clicked()
                 };
-                if nav(ui, "Done") || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                if nav(ui, "Done") || crate::ui::escape_pressed(ui.ctx()) {
                     self.visible = false;
                 }
                 if let Some(back) = back
