@@ -1,6 +1,14 @@
-# MangoSnip 0.2.3 test results
+# MangoSnip 0.2.4 test results
 
-**121 automated tests passed on Windows x64.** The default run skips two benchmarks and two interactive tests. The desktop and server passed Clippy checks for Windows x64, macOS arm64 and Linux x64.
+**134 automated tests passed on Windows x64.** The default run skips two benchmarks, two interactive tests and one public download test. The desktop and server passed Clippy checks for Windows x64, macOS arm64 and Linux x64.
+
+## Desktop updates in 0.2.4
+
+The release client test fetched the public 0.2.3 metadata and just the Windows desktop executable. Separate checks passed for all three 0.2.3 desktop packages. Tests covered cached file changes, invalid digests, unexpected download hosts, malformed archives, older versions, prereleases and rollback on a failed launch.
+
+An isolated Windows rehearsal replaced a running test executable, relaunched at the same path, acquired the instance lock and cleaned up the previous file. A separate UI test verified that Done leaves the update pending and that the install button rechecks the cached file. Native replacement on macOS and Linux still needs a manual check.
+
+The updater trusts GitHub's release metadata over HTTPS. Builds have no independent publisher signature. Run the app from a writable folder and keep the self-hosted server on its own upgrade schedule.
 
 ## Escape in 0.2.3
 

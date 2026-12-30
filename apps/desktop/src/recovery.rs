@@ -10,6 +10,7 @@ fn test_app(dir: &tempfile::TempDir) -> Desktop {
         worker: Capture::new(|_| panic!("unexpected capture")),
         session: Session::default(),
         settings: Settings::default(),
+        updates: Default::default(),
         account: Default::default(),
         share: None,
         dir: dir.path().to_owned(),
@@ -46,6 +47,27 @@ fn shortcut_skips_compositor_wait_only_after_hiding() {
     let start = Instant::now();
     app.begin(&ctx);
     assert!(app.queued.unwrap().1 >= start + HIDE_DELAY);
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn tray_update_restores_hidden_launcher_without_interrupting_a_capture() {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = egui::Context::default();
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut app = test_app(&dir);
+    let (tx, rx) = mpsc::channel();
+    app.rx = rx;
+    app.account.visible = true;
+    app.session.begin().unwrap();
+    tx.send(Event::Updates).unwrap();
+    eframe::App::logic(&mut app, &ctx, &mut frame);
+    assert!(app.session.busy() && !app.updates.visible);
+    app.restore(&ctx, false);
+    tx.send(Event::Updates).unwrap();
+    eframe::App::logic(&mut app, &ctx, &mut frame);
+    assert!(app.hidden_since.is_none());
+    assert!(!app.account.visible && app.updates.visible);
 }
 
 #[test]

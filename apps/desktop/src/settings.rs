@@ -25,6 +25,7 @@ pub struct Settings {
     pub directory: Option<PathBuf>,
     pub format: crate::output::Format,
     pub server: Option<String>,
+    pub manual_updates_only: bool,
 }
 impl Settings {
     pub fn origin(&self) -> &str {
@@ -75,11 +76,14 @@ mod tests {
         std::fs::write(dir.path().join("settings.json"), br#"{"binding":"Custom"}"#).unwrap();
         let mut settings = Settings::read(dir.path());
         assert_eq!(settings.binding, Binding::Custom);
+        assert!(!settings.manual_updates_only);
         assert_eq!(settings.text, crate::text::Preferences::default());
         settings.text.font = "Hack".into();
         settings.text.size = 46;
+        settings.manual_updates_only = true;
         settings.store(dir.path()).unwrap();
         assert_eq!(Settings::read(dir.path()).text, settings.text);
+        assert!(Settings::read(dir.path()).manual_updates_only);
     }
 
     #[test]
@@ -95,6 +99,7 @@ mod tests {
             directory: Some(previous.join("captures")),
             format: Format::Jpeg,
             server: Some("https://shots.example.test".into()),
+            manual_updates_only: false,
         };
         settings.store(previous).unwrap();
         let original = std::fs::read(&file).unwrap();

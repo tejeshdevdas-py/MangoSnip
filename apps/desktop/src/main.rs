@@ -13,6 +13,7 @@ mod shell;
 mod text;
 mod tools;
 mod ui;
+mod update;
 use editor::{FrameSet, RenderedCrop};
 use eframe::egui::{self, ViewportCommand as V, WindowLevel, pos2, vec2};
 use overlay::{Overlay, Request};
@@ -43,13 +44,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "linux")]
     let _portal_runtime = platform::enter_portal_runtime()?;
     let start = std::env::args_os().any(|arg| arg == "--capture");
-    let dir = directories::ProjectDirs::from("app", "MangoSnip", "MangoSnip")
-        .ok_or("Cannot find the settings folder.")?
-        .config_dir()
-        .to_owned();
-    let Some(instance) = shell::Instance::acquire(&dir, start)? else {
+    let paths = directories::ProjectDirs::from("app", "MangoSnip", "MangoSnip")
+        .ok_or("Cannot find the settings folder.")?;
+    let dir = paths.config_dir().to_owned();
+    let Some(mut instance) = shell::Instance::acquire(&dir, start)? else {
         return Ok(());
     };
+    let (install, pending) = mpsc::channel();
+    let listener = &mut instance;
     if let Some(previous) = directories::ProjectDirs::from("app", "LumenShot", "LumenShot") {
         Settings::import_if_missing(previous.config_dir(), &dir)?;
     }
@@ -70,7 +72,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let ctx = &cc.egui_ctx;
             let (tx, rx) = mpsc::channel();
             let wake = Wake::new(tx, cc);
-            instance.listen(wake.clone());
+            let signals = wake.clone();
+            listener.listen(move |event| signals.send(event));
             let shell = Shell::new(wake.clone());
             let worker = Capture::new(move |frame| wake.send(Event::Frame(frame)));
             let mut app = Desktop {
@@ -79,6 +82,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 worker,
                 session: Session::default(),
                 settings: Settings::read(&dir),
+                updates: update::Updater::new(paths.cache_dir(), install),
                 account: Default::default(),
                 share: None,
                 dir,
@@ -96,6 +100,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Ok(Box::new(app))
         }),
     )?;
+    if let Ok(staged) = pending.try_recv() {
+        staged.restart(instance)?;
+    }
     Ok(())
 }
 
@@ -105,6 +112,7 @@ struct Desktop {
     worker: Capture,
     session: Session,
     settings: Settings,
+    updates: update::Updater,
     account: account::Account,
     share: Option<share::Panel>,
     dir: PathBuf,
@@ -391,8 +399,19 @@ impl Desktop {
 impl eframe::App for Desktop {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.account.poll(ctx);
+        #[cfg(any(windows, target_os = "macos"))]
+        let was_ready = self.updates.ready();
+        self.updates.poll(ctx, !self.settings.manual_updates_only);
+        #[cfg(any(windows, target_os = "macos"))]
+        if self.updates.ready() != was_ready {
+            self.shell.update_menu(self.updates.ready());
+        }
+        if self.updates.installing() {
+            return;
+        }
         if self.first {
             self.first = false;
+            update::install::cleanup();
             ctx.request_repaint();
         } else if std::mem::take(&mut self.auto_start) {
             self.begin(ctx);
@@ -403,6 +422,14 @@ impl eframe::App for Desktop {
                 Event::Shortcut => self.shortcut(ctx, frame),
                 Event::Show if self.overlay.is_none() => self.restore(ctx, true),
                 Event::Show => {}
+                #[cfg(any(windows, target_os = "macos"))]
+                Event::Updates => {
+                    if !self.session.busy() {
+                        self.restore(ctx, true);
+                        self.account.visible = false;
+                        self.updates.open(ctx);
+                    }
+                }
                 #[cfg(any(windows, target_os = "macos"))]
                 Event::Quit => {
                     ctx.send_viewport_cmd(V::Close);

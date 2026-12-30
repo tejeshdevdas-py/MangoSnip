@@ -525,7 +525,7 @@ dependencies = [
 
 [[package]]
 name = "client"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "async-stream",
  "axum",
@@ -696,7 +696,7 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "desktop"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "arboard",
  "client",
@@ -704,15 +704,20 @@ dependencies = [
  "editor",
  "eframe",
  "find-msvc-tools",
+ "flate2",
  "fontdb",
  "global-hotkey",
  "image",
  "platform",
  "png 0.18.1",
  "protocol",
+ "reqwest",
  "rfd",
+ "semver",
  "serde",
  "serde_json",
+ "sha2",
+ "tar",
  "tempfile",
  "tokio",
  "tray-icon",
@@ -836,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "editor"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "ab_glyph",
  "epaint_default_fonts 0.31.1",
@@ -1145,6 +1150,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c"
 dependencies = [
  "memoffset",
+]
+
+[[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
 ]
 
 [[package]]
@@ -3146,7 +3161,7 @@ checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
 
 [[package]]
 name = "platform"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "arboard",
  "ashpd",
@@ -3327,7 +3342,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "protocol"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde",
 ]
@@ -3902,7 +3917,7 @@ dependencies = [
 
 [[package]]
 name = "server"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "argon2",
  "axum",
@@ -4152,6 +4167,16 @@ dependencies = [
  "pkg-config",
  "toml",
  "version-compare",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]

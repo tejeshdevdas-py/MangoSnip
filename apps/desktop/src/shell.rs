@@ -11,6 +11,8 @@ pub enum Event {
     Shortcut,
     Show,
     #[cfg(any(windows, target_os = "macos"))]
+    Updates,
+    #[cfg(any(windows, target_os = "macos"))]
     Quit,
     #[cfg(target_os = "linux")]
     Bound(Result<String, String>),
@@ -67,6 +69,7 @@ impl Wake {
 pub struct Instance {
     _lock: fs::File,
     dir: std::path::PathBuf,
+    listener: Option<(mpsc::Sender<()>, std::thread::JoinHandle<()>)>,
 }
 impl Instance {
     pub fn acquire(dir: &Path, capture: bool) -> io::Result<Option<Self>> {
@@ -85,6 +88,7 @@ impl Instance {
                 Ok(Some(Self {
                     _lock: file,
                     dir: dir.into(),
+                    listener: None,
                 }))
             }
             Err(fs::TryLockError::WouldBlock) => {
@@ -98,18 +102,32 @@ impl Instance {
             Err(fs::TryLockError::Error(e)) => Err(e),
         }
     }
-    pub fn listen(self, wake: Wake) {
-        std::thread::spawn(move || {
-            loop {
-                std::thread::sleep(Duration::from_millis(450));
-                if fs::remove_file(self.dir.join("capture")).is_ok() {
-                    wake.send(Event::Capture);
+    pub fn listen(&mut self, send: impl Fn(Event) + Send + 'static) {
+        let dir = self.dir.clone();
+        let (stop, rx) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            while matches!(
+                rx.recv_timeout(Duration::from_millis(450)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                if fs::remove_file(dir.join("capture")).is_ok() {
+                    send(Event::Capture);
                 }
-                if fs::remove_file(self.dir.join("show")).is_ok() {
-                    wake.send(Event::Show);
+                if fs::remove_file(dir.join("show")).is_ok() {
+                    send(Event::Show);
                 }
             }
         });
+        self.listener = Some((stop, worker));
+    }
+}
+
+impl Drop for Instance {
+    fn drop(&mut self) {
+        if let Some((stop, worker)) = self.listener.take() {
+            let _ = stop.send(());
+            let _ = worker.join();
+        }
     }
 }
 pub struct Shell {
@@ -120,7 +138,7 @@ pub struct Shell {
     #[cfg(windows)]
     wake: Option<Wake>,
     #[cfg(any(windows, target_os = "macos"))]
-    tray: Option<tray_icon::TrayIcon>,
+    tray: Option<(tray_icon::TrayIcon, tray_icon::menu::MenuItem)>,
 }
 impl Shell {
     #[cfg(test)]
@@ -176,6 +194,16 @@ impl Shell {
         #[cfg(target_os = "linux")]
         {
             false
+        }
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn update_menu(&self, ready: bool) {
+        if let Some((_, item)) = &self.tray {
+            item.set_text(if ready {
+                "Update available…"
+            } else {
+                "Software update…"
+            });
         }
     }
     fn release_shortcut(&mut self) -> Result<(), String> {
@@ -243,16 +271,26 @@ impl Shell {
     }
 }
 #[cfg(any(windows, target_os = "macos"))]
-fn tray(wake: Wake) -> Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
+fn tray(
+    wake: Wake,
+) -> Result<(tray_icon::TrayIcon, tray_icon::menu::MenuItem), Box<dyn std::error::Error>> {
     use tray_icon::{
         Icon, TrayIconBuilder,
         menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     };
     let capture = MenuItem::new("Capture area", true, None);
     let show = MenuItem::new("Open MangoSnip", true, None);
+    let updates = MenuItem::new("Software update…", true, None);
+    let updates_id = updates.id().clone();
     let quit = MenuItem::new("Quit", true, None);
     let menu = Menu::new();
-    menu.append_items(&[&capture, &show, &PredefinedMenuItem::separator(), &quit])?;
+    menu.append_items(&[
+        &capture,
+        &show,
+        &updates,
+        &PredefinedMenuItem::separator(),
+        &quit,
+    ])?;
     let (a, b, c) = (capture.id().clone(), show.id().clone(), quit.id().clone());
     let icon = icon_image()
         .resize_exact(32, 32, image::imageops::FilterType::Lanczos3)
@@ -267,11 +305,13 @@ fn tray(wake: Wake) -> Result<tray_icon::TrayIcon, Box<dyn std::error::Error>> {
             wake.send(Event::Capture)
         } else if item.id == b {
             wake.send(Event::Show)
+        } else if item.id == updates_id {
+            wake.send(Event::Updates)
         } else if item.id == c {
             wake.send(Event::Quit)
         }
     }));
-    Ok(tray)
+    Ok((tray, updates))
 }
 fn icon_image() -> image::DynamicImage {
     image::load_from_memory(include_bytes!("../../assets/mangosnip.ico"))
@@ -299,15 +339,20 @@ mod tests {
     #[test]
     fn second_instance_signals_owner() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = super::Instance::acquire(dir.path(), false)
+        let mut lock = super::Instance::acquire(dir.path(), false)
             .unwrap()
             .unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        lock.listen(move |event| tx.send(event).unwrap());
         assert!(
             super::Instance::acquire(dir.path(), true)
                 .unwrap()
                 .is_none()
         );
-        assert!(dir.path().join("capture").exists());
+        assert!(matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(5)),
+            Ok(super::Event::Capture)
+        ));
         drop(lock);
         assert!(
             super::Instance::acquire(dir.path(), false)

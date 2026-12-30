@@ -164,7 +164,7 @@ pub fn configure(ctx: &egui::Context) {
     });
 }
 
-fn logo(ui: &mut Ui) {
+pub(crate) fn logo(ui: &mut Ui) {
     let id = egui::Id::unique("app-icon");
     let texture = ui
         .ctx()
@@ -532,6 +532,12 @@ impl Desktop {
                     }
                     return;
                 }
+                if self.updates.visible {
+                    if self.updates.show(ui, &mut self.settings, &self.account) {
+                        self.store();
+                    }
+                    return;
+                }
                 ui.horizontal(|ui| {
                     logo(ui);
                     ui.add_space(4.);
@@ -599,6 +605,24 @@ impl Desktop {
                                 .clicked()
                             {
                                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            }
+                            let title = if self.updates.ready() {
+                                "Update ready"
+                            } else {
+                                "Updates"
+                            };
+                            let button = egui::Button::new(Text::new(title).color(BLUE))
+                                .frame_when_inactive(self.updates.ready());
+                            if ui
+                                .add(button)
+                                .on_hover_text(concat!(
+                                    "MangoSnip ",
+                                    env!("CARGO_PKG_VERSION"),
+                                    " · Software update"
+                                ))
+                                .clicked()
+                            {
+                                self.updates.open(&ctx);
                             }
                         });
                     });

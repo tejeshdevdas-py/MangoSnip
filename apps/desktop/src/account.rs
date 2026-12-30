@@ -170,6 +170,22 @@ pub struct Account {
 }
 
 impl Account {
+    pub fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    pub fn restart_warning(&self) -> Option<&'static str> {
+        if !self.guests.is_empty() {
+            Some(
+                "Restarting clears guest deletion keys and signs you out. Revoke any guest links you need to remove in Sharing first.",
+            )
+        } else if self.signed_in.is_some() {
+            Some("Restarting signs you out of Sharing.")
+        } else {
+            None
+        }
+    }
+
     pub fn open(&mut self, settings: &Settings) {
         self.address = settings.origin().to_owned();
         self.visible = true;

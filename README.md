@@ -10,6 +10,18 @@ The separate `MangoSnip-Server-` downloads are for hosting your own sharing serv
 
 Upgrading an existing installation? The desktop app imports your settings on first launch. Follow the [server upgrade steps](docs/operations.md#upgrade-an-existing-installation) to keep your gallery and links.
 
+## Update MangoSnip
+
+Versions through 0.2.3 need one last manual upgrade. Install the desktop package for your system in a folder you can write to. Starting with 0.2.4, MangoSnip checks GitHub at startup and once a day while running. When a stable update is available, it downloads only the matching desktop package in the background.
+
+1. Select **Updates** at the bottom of the launcher. On Windows and macOS you can also choose **Software update** in the tray or menu bar.
+2. Choose **Check for updates** to check immediately. Turn off **Download updates automatically** here if you prefer manual checks.
+3. When you see **Update ready**, choose **Install and restart**. Closing MangoSnip or choosing **Done** leaves your current version in place.
+
+<img src="docs/updates.png" alt="MangoSnip Software Update with installed version, Check for updates and automatic downloads" width="342">
+
+The updater checks the package against the SHA-256 digest from the official GitHub release and verifies its platform. It replaces the running desktop executable at the same path. Your settings and screenshots stay in place. Restarting signs you out of Sharing and clears guest deletion keys, so revoke any guest links you need to remove first.
+
 ## Take a screenshot
 
 Open MangoSnip. The launcher shows your shortcut and save folder.
@@ -96,6 +108,8 @@ On macOS, use Command in place of Ctrl in this table.
 Holding Esc counts as one press. Ctrl+Shift+Z restores an edit you undid with Esc. Canceling returns you to the launcher if it was open, or to the tray if MangoSnip was hidden.
 
 ## Privacy
+
+Update checks contact GitHub directly and identify the installed MangoSnip version. They send no screenshots, sharing credentials or gallery information. You can turn them off under **Updates**.
 
 MangoSnip keeps the full capture in memory while you edit. It exports only the selection and your finished annotations. The system capture tool, clipboard history or print queue may keep a copy. Blur can leave details recognizable. Crop out sensitive information before sharing.
 
